@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Installs every pack with ./install.sh into a separate, throwaway Herdr window (its own HOME, app home and
-// herdr-core, never your own window or agents), fills it with made-up agents and usage figures, checks each mod with
+// Installs both packs with ./install.sh into a separate, throwaway Herdr window (its own HOME, app home and
+// herdr-core, never your own window or agents), fills it with made-up agents, checks each mod with
 // `herdr-app check`, and saves screenshots in light (ft-salmon) and dark (graphite) to shots/. Then it quits the
 // window, stops its core and deletes everything it made.
 //   node preview/shots.mjs [--look light|dark] [--keep] [--out <dir>]
@@ -8,7 +8,7 @@
 // started with quiet.mjs: it never comes to the front, takes the keyboard or shows.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { quietReport, startQuiet } from "./quiet.mjs";
@@ -64,20 +64,6 @@ const SCREENS = {
   done: "Done. The flaky test was a race on the cache warm-up; it now awaits the first fill.\\n\\n3 files changed.",
   idle: "Ready when you are.",
 };
-
-function usage() {
-  const now = Date.now() / 1000;
-  const at = (h) => new Date((now + h * 3600) * 1000).toISOString();
-  const cache = join(home, ".cache/claude-quota");
-  const accounts = [
-    ["claude", { fetched_at: now - 60, usage: { five_hour: { utilization: 23, resets_at: at(3.2) }, seven_day: { utilization: 41, resets_at: at(70) } } }],
-    ["work", { fetched_at: now - 90, usage: { five_hour: { utilization: 86.4, resets_at: at(0.7) }, seven_day: { utilization: 99.6, resets_at: at(20) } } }],
-    ["side", { fetched_at: now - 3600, usage: { five_hour: { utilization: 5, resets_at: at(1) }, seven_day: { utilization: 8, resets_at: at(100) } },
-      error: "rate-limited", error_at: now - 1500, backoff_until: now + 1200 }],
-  ];
-  write(join(cache, "index.json"), accounts.map(([label], i) => ({ label, file: `fake${i}.json` })));
-  accounts.forEach(([label, data], i) => write(join(cache, `fake${i}.json`), { label, ...data }));
-}
 
 function prepare() {
   const version = run(herdrApp, ["--version"]).trim().split(/\s+/).pop();
@@ -142,8 +128,7 @@ try {
   start();
   // The install under test: the repo's own script, as a person would run it.
   console.log(run(join(REPO, "install.sh"), ["--use"]).trim().split("\n").map((l) => `  install: ${l}`).join("\n"));
-  usage();
-  for (const m of ["runthrough", "status-tabs", "status-agents", "status-pane", "claude-usage"]) {
+  for (const m of ["status-tabs", "status-agents", "status-pane"]) {
     let out = "";
     try { out = run(herdrApp, ["check", join(app, "mods", m)], { stdio: ["ignore", "pipe", "pipe"] }); check(true, `herdr-app check ${m}`); }
     catch (e) { check(false, `herdr-app check ${m}: ${String(e.stderr || e.stdout || e.message).trim()}`); }
@@ -186,31 +171,10 @@ try {
   // The whole window above the bottom 66 pt, where Herdr's own update toast sits (no command closes it).
   crop(full, "overview", 1, 1, W - 2, H - 66);  // at a 0,0 offset sips centres the crop instead
   crop(full, "status-tabs", SIDE, 1, W - SIDE - 2, 47);
-  crop(full, "status-agents", 0, 380, SIDE, 345);
-  crop(full, "claude-usage", 0, 722, SIDE, 108);
+  crop(full, "status-agents", 0, 447, SIDE, 345);
   crop(full, "status-pane", SIDE, 54, W - SIDE - 2, 44);
   rmSync(full);
 
-  // The run-through: ⌥E opens the oldest asking agent; skip to the next; the end card.
-  const shared = () => JSON.parse(readFileSync(join(app, "shared.json"), "utf8")).runthrough ?? {};
-  const landed = (t) => shared().active === true && shared().pane && !shared().cover && (!t || shared().terminal === t);
-  herdr("mod.open", { name: "runthrough" });
-  check(until(() => landed()), `⌥E: an asking agent is up (${JSON.stringify(shared().seen)})`);
-  check(JSON.stringify(shared().herdr?.rows?.map((r) => r.terminal).sort()) === JSON.stringify([tabs.blocked.terminal, split[0].terminal, sp2.terminal].sort()),
-    "the run holds the three asking agents and nothing else");
-  sleep(400);
-  shot("runthrough");
-  herdr("runthrough.skip");
-  check(until(() => landed() && shared().seen?.length === 2), "⌥E again skips to the next");
-  // An answer moves the run on by itself: type into the shown pane (the made-up agent takes any key as its answer).
-  const now = shared().terminal;
-  run(hc, ["send", "--force", now, "1"]);
-  check(until(() => landed() && shared().seen?.length === 3), "answering the shown agent brings up the next by itself");
-  herdr("runthrough.skip");
-  check(until(() => shared().active === false, 4000), "past the last one the run ends");
-  sleep(250);
-  shot("runthrough-end");
-  sleep(1800);
   check(errors().length === 0, `no errors from Herdr at the end (${JSON.stringify(errors())})`);
 
   if (keep) { console.log("The window stays open; Ctrl-C closes it and cleans up."); setInterval(() => {}, 1 << 30); }

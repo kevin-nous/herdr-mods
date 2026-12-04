@@ -1,9 +1,0 @@
-{
-  "global": {
-    "alt-e": "mod.open:runthrough",
-    "alt-shift-e": "runthrough.end"
-  },
-  "mod:runthrough": {
-    "alt-e": "runthrough.skip"
-  }
-}
