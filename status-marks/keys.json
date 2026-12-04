@@ -1,0 +1,8 @@
+{
+  "global": {
+    "alt-a": "mod.open:status-agents",
+    "alt-o": "status-tabs.files",
+    "alt-g": "status-tabs.changes",
+    "alt-shift-s": "status-tabs.unsettle"
+  }
+}

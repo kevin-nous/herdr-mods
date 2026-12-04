@@ -1,0 +1,15 @@
+{
+  "place": "none",
+  "title": "Agents (status marks)",
+  "overlay": {
+    "kind": "popup",
+    "at": "top",
+    "offset": 40,
+    "width": 420,
+    "height": 520
+  },
+  "cloned_from": {
+    "name": "agents",
+    "version": "0.1.11"
+  }
+}
