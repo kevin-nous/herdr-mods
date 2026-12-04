@@ -50,8 +50,8 @@ owned() { [ -f "$OWNED" ] && grep -qxF "$1" "$OWNED"; }
 # A file under $APP may be written if it isn't there yet or this script wrote it.
 may_write() {
   if [ -e "$APP/$1" ] && ! owned "$1"; then say "SKIP $1: a file of that name is already there" >&2; SKIPPED=1; return 1; fi
-  owned "$1" || printf '%s\n' "$1" >> "$OWNED"
 }
+claim() { owned "$1" || printf '%s\n' "$1" >> "$OWNED"; }
 
 put_mod() {
   src=$1; name=$(basename "$src"); dst=$APP/mods/$name
@@ -152,7 +152,10 @@ set_theme() {
   python3 - "$APP/settings.json" <<'PY'
 import json, os, sys
 path = sys.argv[1]
-s = json.load(open(path)) if os.path.exists(path) else {}
+try:
+    s = json.load(open(path)) if os.path.exists(path) else {}
+except ValueError:
+    sys.exit(f"{path} is not valid JSON: the light theme was not set")
 theme = s.get("theme")
 dark = theme.get("dark") if isinstance(theme, dict) else theme if isinstance(theme, str) else None
 s["theme"] = {"light": "ft-salmon", **({"dark": dark} if dark else {})}
@@ -166,8 +169,12 @@ PY
 
 install_refresher() {
   mkdir -p "$SHARE"
-  cp "$HERE/claude-usage/refresher/refresh.py" "$SHARE/claude-usage-refresh.py"
-  say "$SHARE/claude-usage-refresh.py"
+  cp "$HERE/claude-usage/refresher/refresh.py" "$HERE/claude-usage/refresher/claude-pick" "$SHARE/"
+  say "$SHARE/refresh.py, $SHARE/claude-pick"
+  mkdir -p "$HOME/.local/bin"
+  if [ -L "$HOME/.local/bin/claude-pick" ] && [ "$(readlink "$HOME/.local/bin/claude-pick")" = "$SHARE/claude-pick" ]; then :
+  elif [ -e "$HOME/.local/bin/claude-pick" ]; then say "SKIP ~/.local/bin/claude-pick: something of that name is already there" >&2; SKIPPED=1
+  else ln -s "$SHARE/claude-pick" "$HOME/.local/bin/claude-pick"; say "~/.local/bin/claude-pick"; fi
   if [ "$(uname -s)" = Darwin ]; then
     mkdir -p "$(dirname "$PLIST")" "$HOME/Library/Logs"
     PY3=$(command -v python3)
@@ -178,7 +185,7 @@ install_refresher() {
 <dict>
   <key>Label</key><string>$LAUNCH_LABEL</string>
   <key>ProgramArguments</key>
-  <array><string>$PY3</string><string>$SHARE/claude-usage-refresh.py</string></array>
+  <array><string>$PY3</string><string>$SHARE/refresh.py</string></array>
   <key>StartInterval</key><integer>300</integer>
   <key>RunAtLoad</key><true/>
   <key>StandardErrorPath</key><string>$HOME/Library/Logs/herdr-mods-claude-usage.log</string>
@@ -196,24 +203,29 @@ PL
     fi
   else
     say "Not macOS: run it every 5 minutes yourself, e.g. a crontab line:"
-    say "  */5 * * * * python3 $SHARE/claude-usage-refresh.py"
+    say "  */5 * * * * python3 $SHARE/refresh.py"
   fi
   # launchd's RunAtLoad has just run it on a real install.
   [ "$HOME" = "$REAL_HOME" ] && [ "$(uname -s)" = Darwin ] && return 0
-  python3 "$SHARE/claude-usage-refresh.py" || say "the first refresh failed; see the panel or run it by hand" >&2
+  python3 "$SHARE/refresh.py" || say "the first refresh failed; see the panel or run it by hand" >&2
 }
 
 if [ "$UNINSTALL" = 1 ]; then
+  THEME_OWNED=0
+  if owned themes/ft-salmon.json; then THEME_OWNED=1; fi
   for m in runthrough status-tabs status-agents status-pane claude-usage; do remove_mod "$m"; done
   if [ -f "$OWNED" ]; then
     while IFS= read -r f; do [ -n "$f" ] && rm -f "$APP/$f" && say "removed $f"; done < "$OWNED"
     rm -f "$OWNED"
   fi
   # A light theme that is gone would leave Herdr on a missing theme.
-  python3 - "$APP/settings.json" <<'PY'
+  if [ "$THEME_OWNED" = 1 ]; then python3 - "$APP/settings.json" <<'PY' || say "settings.json not changed" >&2
 import json, os, sys
 path = sys.argv[1]
-s = json.load(open(path)) if os.path.exists(path) else {}
+try:
+    s = json.load(open(path)) if os.path.exists(path) else {}
+except ValueError:
+    sys.exit(f"{path} is not valid JSON")
 t = s.get("theme")
 if isinstance(t, dict) and t.get("light") == "ft-salmon":
     del t["light"]
@@ -224,9 +236,13 @@ if isinstance(t, dict) and t.get("light") == "ft-salmon":
         f.write("\n")
     print("settings.json: light theme back to Herdr's default")
 PY
+  fi
   if [ -f "$PLIST" ]; then
     if [ "$HOME" = "$REAL_HOME" ]; then launchctl bootout "gui/$(id -u)/$LAUNCH_LABEL" 2>/dev/null || true; fi
     rm -f "$PLIST"
+  fi
+  if [ -L "$HOME/.local/bin/claude-pick" ] && [ "$(readlink "$HOME/.local/bin/claude-pick")" = "$SHARE/claude-pick" ]; then
+    rm "$HOME/.local/bin/claude-pick"
   fi
   rm -rf "$SHARE"
   say "Done. Keys this script added are still in keys.json (a backup from before is beside it)."
@@ -247,14 +263,19 @@ T=0
 if has ft-salmon && may_write themes/ft-salmon.json; then
   mkdir -p "$APP/themes"
   cp "$HERE/ft-salmon/themes/ft-salmon.json" "$APP/themes/ft-salmon.json"
+  claim themes/ft-salmon.json
   say "themes/ft-salmon.json"
   T=1
 fi
 L=0
-if [ "$M$U" != 00 ] && may_write layouts/status-marks.json; then write_layout "$M" "$U"; L=1; fi
+if [ "$M$U" != 00 ] && [ ! -f "$APP/layouts/main.json" ]; then
+  say "SKIP layouts/status-marks.json: no layouts/main.json yet; start Herdr once and run this again" >&2; SKIPPED=1
+elif [ "$M$U" != 00 ] && may_write layouts/status-marks.json; then
+  write_layout "$M" "$U"; claim layouts/status-marks.json; L=1
+fi
 
 if [ "$USE" = 1 ]; then
-  if [ "$T" = 1 ]; then set_theme; fi
+  if [ "$T" = 1 ]; then set_theme || SKIPPED=1; fi
   if [ "$L" = 1 ] && command -v herdr-app >/dev/null 2>&1; then
     if HERDR_APP_HOME=$APP herdr-app do layout.switch '{"name":"status-marks"}' >/dev/null; then say "switched to the status-marks layout"
     else say "could not switch layout: press ctrl-shift-l in Herdr" >&2; fi

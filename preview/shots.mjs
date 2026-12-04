@@ -68,7 +68,7 @@ const SCREENS = {
 function usage() {
   const now = Date.now() / 1000;
   const at = (h) => new Date((now + h * 3600) * 1000).toISOString();
-  const cache = join(home, ".cache/claude-usage");
+  const cache = join(home, ".cache/claude-quota");
   const accounts = [
     ["claude", { fetched_at: now - 60, usage: { five_hour: { utilization: 23, resets_at: at(3.2) }, seven_day: { utilization: 41, resets_at: at(70) } } }],
     ["work", { fetched_at: now - 90, usage: { five_hour: { utilization: 86.4, resets_at: at(0.7) }, seven_day: { utilization: 99.6, resets_at: at(20) } } }],

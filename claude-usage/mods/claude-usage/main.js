@@ -3,7 +3,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { home, layout, readTextFile, theme, watchFolder } from "herdr";
 import { STALE_S, accounts, row, windowText, why } from "./rows.js";
 
-const CACHE = `${home()}/.cache/claude-usage`;
+const CACHE = `${home()}/.cache/claude-quota`;
 
 function find(node, id) {
   if (node?.id === id) return node;

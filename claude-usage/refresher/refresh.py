@@ -14,7 +14,7 @@ import urllib.error
 import urllib.request
 
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
-CACHE_DIR = os.path.expanduser("~/.cache/claude-usage")
+CACHE_DIR = os.path.expanduser("~/.cache/claude-quota")
 ACCOUNTS_FILE = os.path.expanduser("~/.config/claude-usage/accounts")
 CACHE_TTL = 240
 KEYCHAIN = sys.platform == "darwin"

@@ -26,6 +26,25 @@ More in [runthrough/](runthrough/README.md).
 ![The status marks, the usage panel and the ft-salmon theme together](shots/overview-light.png)
 ![The same in dark, with Herdr's graphite theme](shots/overview-dark.png)
 
+## Route work by usage: claude-pick
+
+herdr-agent-usage shows you usage. This pack also routes work by it. With several Claude Code logins (`~/.claude`,
+`~/.claude-work`, ...), `claude-pick` says which one to start the next session or agent on:
+
+```console
+$ claude-pick
+work         5-hour  12%  week  40%  ok
+claude       5-hour  67%  week  96%  near limit
+spare        signed out
+use: CLAUDE_CONFIG_DIR=~/.claude-work claude
+$ $(claude-pick --cmd) -p "fix the flaky test"     # start on whichever account has the most room
+$ claude-pick --json                                # every account, for scripts and agents
+```
+
+Accounts at 90% of either window, signed out, or with no figures yet are never picked; it exits 1 when none is left.
+It reads only the files the refresher writes, and those are a stable format any agent or script can read too: see
+[claude-usage](claude-usage/README.md#the-cache-files).
+
 ## Install
 
 ```sh
@@ -43,7 +62,10 @@ for working on them; `./install.sh --uninstall` takes them out again.
 On macOS the ⌥ keys need Herdr's "Option as Alt" (`"option_as_alt": "on"` in `settings.json`), or ⌥E types é.
 Bind other keys in `keys.json` if you'd rather keep Option for typing.
 
-What the mods reach outside Herdr: claude-usage reads files in `~/.cache/claude-usage`, which its refresher writes
+The claude-usage pack also puts `claude-pick` in `~/.local/bin` (if nothing of that name is there) and adds the
+refresher's launchd job on macOS.
+
+What the mods reach outside Herdr: claude-usage reads files in `~/.cache/claude-quota`, which its refresher writes
 after calling Anthropic's usage endpoint with your Claude Code sign-in. The other mods run nothing and read no files.
 
 ## Checking a change
