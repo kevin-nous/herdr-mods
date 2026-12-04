@@ -1,4 +1,4 @@
-"""python3 -m unittest discover -s tools/claude-usage"""
+"""python3 -m unittest discover -s claude-usage/refresher"""
 
 import importlib.util
 import json
@@ -34,8 +34,9 @@ class Refresh(unittest.TestCase):
         self.assertEqual(refresh.label_for("/h/.claude-account2"), "account2")
 
     def test_keychain_service_matches_claude_code(self):
+        # Claude Code's own item names: sha256 of the folder path, first 8 hex (printf %s <path> | shasum -a 256).
         self.assertEqual(refresh.keychain_service("/h/.claude"), "Claude Code-credentials")
-        self.assertEqual(refresh.keychain_service(self.folder), f"Claude Code-credentials-{refresh.key(self.folder)}")
+        self.assertEqual(refresh.keychain_service("/home/someone/.claude-work"), "Claude Code-credentials-de058795")
 
     def test_good_refresh_writes_figures(self):
         data = refresh.refresh("work", self.folder, now=1000, get_token=lambda f: ("tok", None),
@@ -76,6 +77,16 @@ class Refresh(unittest.TestCase):
         data = refresh.refresh("work", self.folder, now=2000, **bad)
         self.assertEqual(data["error_at"], 1000)
         self.assertNotIn("usage", data)
+
+    def test_empty_reply_keeps_its_first_time(self):
+        bad = dict(get_token=lambda f: ("tok", None), get_usage=lambda t: (None, None, None))
+        refresh.refresh("work", self.folder, now=1000, **bad)
+        data = refresh.refresh("work", self.folder, now=2000, **bad)
+        self.assertEqual(data["error"], "empty reply")
+        self.assertEqual(data["error_at"], 1000)
+
+    def test_odd_expiry_is_a_format_error(self):
+        self.assertEqual(refresh.fresh({"accessToken": "x", "expiresAt": "soon"}), (None, "unexpected sign-in format"))
 
     def test_expired_sign_in(self):
         tok, err = refresh.fresh({"accessToken": "x", "expiresAt": 1000})

@@ -41,7 +41,6 @@ const PANE = { kind: "dialog", modal: true, width: 0.9, height: 0.88 };
 const END = { kind: "dialog", modal: true, width: 520, height: 300 };
 const BAR_PX = 56;
 const SERIFS = ["Iowan Old Style", "New York", "Charter", "Georgia"];
-const ASKS = new Set(["ASKING", "QUESTION", "PERMISSION", "SIGN-IN"]);
 
 const statusOf = (t) => agents().find((a) => a.address === t)?.status;
 const state = () => shared("runthrough") ?? {};
@@ -216,7 +215,7 @@ export default class RunThrough extends View {
 
   badge(t, b) {
     if (!b) return null;
-    const c = ASKS.has(b) ? t.blocked : b === "MERGE" ? t.accent : t.done;
+    const c = t.blocked;
     return div().flex_none().px(7).h(20).flex().items_center().rounded(5).bg(c + "1f").text_size(10.5).font_bold()
       .text_color(c).child(b);
   }

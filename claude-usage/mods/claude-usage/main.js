@@ -1,7 +1,3 @@
-// Claude usage under the sidebar: 5-hour and weekly use for each Claude Code login on this machine, from the files
-// tools/claude-usage/refresh.py writes every 5 minutes to ~/.cache/claude-usage (index.json lists the accounts).
-// A row fades when its figures are over 15 minutes old, and says why when the refresher recorded a failure.
-
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { home, layout, readTextFile, theme, watchFolder } from "herdr";
@@ -28,7 +24,7 @@ export default class ClaudeUsage extends View {
       cx.notify();
       for (;;) { await watchFolder(CACHE); await this.reload(); cx.notify(); }
     });
-    // Countdowns and the stale mark, and a reload in case the folder watch missed a change.
+    // Herdr may drop an idle folder watch.
     cx.timer.every(60000, (cx) => { this.reload().then(() => cx.notify()); });
   }
 
@@ -43,10 +39,9 @@ export default class ClaudeUsage extends View {
     const t = theme();
     if ((find(layout(), "sidebar")?.size?.px ?? Infinity) < 160) return div().size_full().bg(t.chrome);
     const now = Date.now() / 1000;
-    // Fixed cells that never wrap, sized for "100%" and the widest reset ("↻59m", "↻23h"). The name takes what is left.
+    // Sized for "100%" and the widest reset, "↻59m".
     const NAME = 56, PCT = 36, GAP = 6, RESET = 36, WIN = PCT + GAP + RESET, BETWEEN = 10;
     const cell = (w) => div().w(w).flex_none().whitespace_nowrap();
-    // Theme state colours, which every theme names: done (low), working (near), blocked (at the limit, and bold).
     const TONE = { low: t.done, near: t.working, full: t.blocked };
     const win = (w) => {
       const x = windowText(w, now);
@@ -67,9 +62,8 @@ export default class ClaudeUsage extends View {
     };
     const box = v_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).px(8).pt(8).pb(4).text_size(12);
     if (this.rows && !this.rows.length) {
-      return box.child(div().px(8).text_color(t.dim).child("No usage yet: the refresher has not written ~/.cache/claude-usage."));
+      return box.child(div().px(8).text_color(t.dim).child("No usage yet: the refresher hasn't run."));
     }
-    // 5h is the left pair, 7d the right; a header line under the sidebar was noise.
     return box.children((this.rows ?? []).map(line));
   }
 }

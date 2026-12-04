@@ -1,18 +1,6 @@
 #!/usr/bin/env python3
-"""Writes 5-hour and weekly Claude usage for each Claude Code login on this machine, for the claude-usage mod.
-
-Run every 5 minutes (install.sh sets up a launchd job on macOS). Standard library only.
-
-Accounts: ~/.claude and every ~/.claude-<name> folder with a sign-in, or the folders listed one per line in
-~/.config/claude-usage/accounts ("<folder> [label]"). The sign-in is read, never refreshed or rewritten: from the
-macOS Keychain (the item Claude Code itself files) or, elsewhere, <folder>/.credentials.json.
-
-Output, in ~/.cache/claude-usage (CLAUDE_USAGE_CACHE overrides):
-  <key>.json   {"label", "fetched_at", "usage"} and, when the last refresh failed, "error", "error_at" and
-               "backoff_until", beside the last good figures. key: first 8 hex of sha256(folder path).
-  index.json   [{"label", "file"}], the accounts in order: what the mod reads first.
-Each file is written whole (a temporary file, then a rename): the mod reads them on a folder watch.
-"""
+"""Writes 5-hour and weekly Claude usage for each Claude Code sign-in on this machine, for the claude-usage mod.
+The accounts, where the sign-in is read from and the files it writes are in claude-usage/README.md."""
 
 import glob
 import hashlib
@@ -26,9 +14,8 @@ import urllib.error
 import urllib.request
 
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
-CACHE_DIR = os.environ.get("CLAUDE_USAGE_CACHE") or os.path.expanduser("~/.cache/claude-usage")
+CACHE_DIR = os.path.expanduser("~/.cache/claude-usage")
 ACCOUNTS_FILE = os.path.expanduser("~/.config/claude-usage/accounts")
-# At most one request per account in this long, however often the job runs.
 CACHE_TTL = 240
 KEYCHAIN = sys.platform == "darwin"
 
@@ -59,7 +46,6 @@ def has_sign_in(folder):
 
 
 def accounts(home=None):
-    """[(label, folder)]: the accounts file when there is one, else the folders with a sign-in."""
     home = home or os.path.expanduser("~")
     if os.path.exists(ACCOUNTS_FILE):
         out = []
@@ -77,17 +63,17 @@ def accounts(home=None):
 
 
 def fresh(creds):
-    """(token, error) from a claudeAiOauth object."""
     if not isinstance(creds, dict):
         return None, "unexpected sign-in format"
     expires = creds.get("expiresAt")
+    if not isinstance(expires, (int, float, type(None))):
+        return None, "unexpected sign-in format"
     if expires and expires / 1000 < time.time():
         return None, "sign-in expired: run Claude Code once"
     return creds.get("accessToken"), None
 
 
 def token(folder):
-    """(token, error)."""
     if not KEYCHAIN:
         try:
             with open(os.path.join(folder, ".credentials.json")) as f:
@@ -117,7 +103,6 @@ def token(folder):
 
 
 def fetch(tok):
-    """(usage, error, retry_after_seconds)."""
     req = urllib.request.Request(USAGE_URL, headers={
         "Authorization": f"Bearer {tok}",
         "anthropic-beta": "oauth-2025-04-20",
@@ -136,6 +121,8 @@ def fetch(tok):
                 retry = None
             return None, "rate-limited", retry or 300
         return None, f"API error {e.code}", None
+    except ValueError:
+        return None, "unexpected reply", None
     except Exception:
         return None, "offline?", None
 
@@ -151,13 +138,13 @@ def read(path):
 
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "w") as f:
+    tmp = f"{path}.tmp{os.getpid()}"
+    with open(tmp, "w") as f:
         json.dump(data, f)
-    os.replace(path + ".tmp", path)
+    os.replace(tmp, path)
 
 
 def refresh(label, folder, now=None, get_token=token, get_usage=fetch):
-    """Refreshes one account's file and returns what it holds now."""
     now = now or time.time()
     path = os.path.join(CACHE_DIR, f"{key(folder)}.json")
     old = read(path)
@@ -172,10 +159,10 @@ def refresh(label, folder, now=None, get_token=token, get_usage=fetch):
     if usage:
         data = {"label": label, "fetched_at": now, "usage": usage}
     else:
-        # Keep the last good figures, and say why this refresh failed (and since when) so the row can.
+        # The last good figures stay, beside why this refresh failed and since when.
         data = {k: v for k, v in old.items() if k in ("fetched_at", "usage")}
-        data.update(label=label, error=err or "empty reply",
-                    error_at=old.get("error_at", now) if old.get("error") == err else now)
+        data.update(label=label, error=err or "empty reply")
+        data["error_at"] = old.get("error_at", now) if old.get("error") == data["error"] else now
         if retry:
             data["backoff_until"] = now + retry
         if old.get("error") != data["error"]:
@@ -187,7 +174,10 @@ def refresh(label, folder, now=None, get_token=token, get_usage=fetch):
 def main():
     found = accounts()
     for label, folder in found:
-        refresh(label, folder)
+        try:
+            refresh(label, folder)
+        except Exception as e:
+            print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {label}: {e!r}", file=sys.stderr)
     write(os.path.join(CACHE_DIR, "index.json"),
           [{"label": label, "file": f"{key(folder)}.json"} for label, folder in found])
 

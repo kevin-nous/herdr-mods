@@ -16,7 +16,7 @@ since when).
   choose them yourself, list them in `~/.config/claude-usage/accounts`, one per line: `~/.claude-work Work`.
 - The sign-in is read, never refreshed or changed: on macOS from the Keychain item Claude Code itself keeps, elsewhere
   from `<folder>/.credentials.json`. It's sent only to Anthropic's own usage endpoint (the one Claude Code's `/usage`
-  screen uses), at most once per account every 4 minutes, and it backs off when told to.
+  screen uses), about once per account every 5 minutes, and it backs off when told to.
 - It writes `~/.cache/claude-usage/<key>.json` per account and `index.json` listing them. The files hold the
   folder's label and the figures, never the sign-in or an email address.
 

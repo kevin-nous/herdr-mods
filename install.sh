@@ -7,9 +7,8 @@
 #   ./install.sh --use ...           also switch to the status-marks layout and the ft-salmon light theme
 #   ./install.sh --uninstall         remove what this script added (keys stay; see the README)
 #
-# It never overwrites a folder or a key that isn't its own: a mod folder of the same name that this script did not
-# install stops it, and a key already bound is left alone and listed. keys.json is backed up before any change.
-# Needs python3 (for the JSON edits and the usage refresher).
+# It never overwrites a folder, file or key that isn't its own: a mod, theme or layout of the same name that this
+# script did not put there is skipped and listed, and so is a key already bound. keys.json is backed up first.
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -25,7 +24,7 @@ for a in "$@"; do
     --use) USE=1 ;;
     --uninstall) UNINSTALL=1 ;;
     runthrough|status-marks|claude-usage|ft-salmon) PACKS="$PACKS $a" ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     *) echo "unknown argument: $a (packs: runthrough status-marks claude-usage ft-salmon)" >&2; exit 2 ;;
   esac
 done
@@ -43,15 +42,24 @@ LAUNCH_LABEL=dev.herdr-mods.claude-usage
 PLIST=$HOME/Library/LaunchAgents/$LAUNCH_LABEL.plist
 SHARE=$HOME/.local/share/herdr-mods
 REAL_HOME=$(python3 -c 'import os, pwd; print(pwd.getpwuid(os.getuid()).pw_dir)')
+# The files outside mods/ this script wrote, one path under $APP per line.
+OWNED=$APP/.herdr-mods-files
+SKIPPED=0
 
-# A mod folder goes in only if nothing of that name is there, or it is one this script put there.
+owned() { [ -f "$OWNED" ] && grep -qxF "$1" "$OWNED"; }
+# A file under $APP may be written if it isn't there yet or this script wrote it.
+may_write() {
+  if [ -e "$APP/$1" ] && ! owned "$1"; then say "SKIP $1: a file of that name is already there" >&2; SKIPPED=1; return 1; fi
+  owned "$1" || printf '%s\n' "$1" >> "$OWNED"
+}
+
 put_mod() {
   src=$1; name=$(basename "$src"); dst=$APP/mods/$name
   mkdir -p "$APP/mods"
   if [ -L "$dst" ]; then
-    case "$(readlink "$dst")" in "$HERE"/*) rm "$dst" ;; *) say "SKIP mods/$name: a link to somewhere else is there" >&2; return 1 ;; esac
+    case "$(readlink "$dst")" in "$HERE"/*) rm "$dst" ;; *) say "SKIP mods/$name: a link to somewhere else is there" >&2; SKIPPED=1; return 1 ;; esac
   elif [ -e "$dst" ]; then
-    if [ -f "$dst/$MARKER" ]; then rm -rf "$dst"; else say "SKIP mods/$name: a folder of that name is already there" >&2; return 1; fi
+    if [ -f "$dst/$MARKER" ]; then rm -rf "$dst"; else say "SKIP mods/$name: a folder of that name is already there" >&2; SKIPPED=1; return 1; fi
   fi
   if [ "$LINK" = 1 ]; then ln -s "$src" "$dst"; else cp -R "$src" "$dst"; : > "$dst/$MARKER"; fi
   say "mods/$name"
@@ -66,7 +74,6 @@ remove_mod() {
   elif [ -f "$dst/$MARKER" ]; then rm -rf "$dst"; say "removed mods/$1"; fi
 }
 
-# Merges a pack's keys.json into the person's, adding only keys that are free.
 merge_keys() {
   python3 - "$APP/keys.json" "$1" <<'PY'
 import json, os, shutil, sys, time
@@ -99,8 +106,8 @@ for t in taken:
 PY
 }
 
-# The status-marks layout: Herdr's own main layout with the status mods in place of tabs, agents and pane, and the
-# usage panel above the sidebar's footer when claude-usage is installed. Written fresh from this Herdr's main.json.
+# Herdr's own main layout with the status mods in place of its tabs, agents list and pane header, and the usage panel
+# above the sidebar's footer.
 write_layout() {
   python3 - "$APP/layouts" "$1" "$2" <<'PY'
 import json, os, sys
@@ -133,10 +140,10 @@ def walk(node):
 walk(layout)
 layout.pop("cloned_from", None)
 out = os.path.join(folder, "status-marks.json")
-with open(out + ".tmp", "w") as f:
+with open(f"{out}.tmp{os.getpid()}", "w") as f:
     json.dump(layout, f, indent=2, ensure_ascii=False)
     f.write("\n")
-os.replace(out + ".tmp", out)
+os.replace(f"{out}.tmp{os.getpid()}", out)
 print("layouts/status-marks.json")
 PY
 }
@@ -157,7 +164,6 @@ print("settings.json: light theme ft-salmon")
 PY
 }
 
-# The usage refresher: a copy under ~/.local/share/herdr-mods, run every 5 minutes by launchd on macOS.
 install_refresher() {
   mkdir -p "$SHARE"
   cp "$HERE/claude-usage/refresher/refresh.py" "$SHARE/claude-usage-refresh.py"
@@ -183,7 +189,8 @@ PL
     # launchctl acts on the logged-in user's session whatever HOME says: only load the job for the real home.
     if [ "$HOME" = "$REAL_HOME" ]; then
       launchctl bootout "gui/$(id -u)/$LAUNCH_LABEL" 2>/dev/null || true
-      launchctl bootstrap "gui/$(id -u)" "$PLIST" && say "launchd job $LAUNCH_LABEL loaded (every 5 minutes)"
+      if launchctl bootstrap "gui/$(id -u)" "$PLIST"; then say "launchd job $LAUNCH_LABEL loaded (every 5 minutes)"
+      else say "launchctl could not load $PLIST: run launchctl bootstrap gui/$(id -u) $PLIST" >&2; fi
     else
       say "launchd job not loaded: HOME is not your real home (a test install)"
     fi
@@ -191,14 +198,34 @@ PL
     say "Not macOS: run it every 5 minutes yourself, e.g. a crontab line:"
     say "  */5 * * * * python3 $SHARE/claude-usage-refresh.py"
   fi
+  # launchd's RunAtLoad has just run it on a real install.
+  [ "$HOME" = "$REAL_HOME" ] && [ "$(uname -s)" = Darwin ] && return 0
   python3 "$SHARE/claude-usage-refresh.py" || say "the first refresh failed; see the panel or run it by hand" >&2
 }
 
 if [ "$UNINSTALL" = 1 ]; then
   for m in runthrough status-tabs status-agents status-pane claude-usage; do remove_mod "$m"; done
-  rm -f "$APP/layouts/status-marks.json" "$APP/themes/ft-salmon.json"
+  if [ -f "$OWNED" ]; then
+    while IFS= read -r f; do [ -n "$f" ] && rm -f "$APP/$f" && say "removed $f"; done < "$OWNED"
+    rm -f "$OWNED"
+  fi
+  # A light theme that is gone would leave Herdr on a missing theme.
+  python3 - "$APP/settings.json" <<'PY'
+import json, os, sys
+path = sys.argv[1]
+s = json.load(open(path)) if os.path.exists(path) else {}
+t = s.get("theme")
+if isinstance(t, dict) and t.get("light") == "ft-salmon":
+    del t["light"]
+    if not t:
+        del s["theme"]
+    with open(path, "w") as f:
+        json.dump(s, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    print("settings.json: light theme back to Herdr's default")
+PY
   if [ -f "$PLIST" ]; then
-    [ "$HOME" = "$REAL_HOME" ] && launchctl bootout "gui/$(id -u)/$LAUNCH_LABEL" 2>/dev/null || true
+    if [ "$HOME" = "$REAL_HOME" ]; then launchctl bootout "gui/$(id -u)/$LAUNCH_LABEL" 2>/dev/null || true; fi
     rm -f "$PLIST"
   fi
   rm -rf "$SHARE"
@@ -206,27 +233,34 @@ if [ "$UNINSTALL" = 1 ]; then
   exit 0
 fi
 
-has runthrough && { put_mod "$HERE/runthrough/mods/runthrough"; merge_keys "$HERE/runthrough/keys.json"; }
+# A pack's keys go in only when all its mods did.
+if has runthrough && put_mod "$HERE/runthrough/mods/runthrough"; then merge_keys "$HERE/runthrough/keys.json"; fi
+M=0
 if has status-marks; then
-  for m in status-tabs status-agents status-pane; do put_mod "$HERE/status-marks/mods/$m"; done
-  merge_keys "$HERE/status-marks/keys.json"
+  M=1
+  for m in status-tabs status-agents status-pane; do put_mod "$HERE/status-marks/mods/$m" || M=0; done
+  if [ "$M" = 1 ]; then merge_keys "$HERE/status-marks/keys.json"; fi
 fi
-has claude-usage && { put_mod "$HERE/claude-usage/mods/claude-usage"; install_refresher; }
-if has ft-salmon; then
+U=0
+if has claude-usage && put_mod "$HERE/claude-usage/mods/claude-usage"; then U=1; install_refresher; fi
+T=0
+if has ft-salmon && may_write themes/ft-salmon.json; then
   mkdir -p "$APP/themes"
   cp "$HERE/ft-salmon/themes/ft-salmon.json" "$APP/themes/ft-salmon.json"
   say "themes/ft-salmon.json"
+  T=1
 fi
-M=0; U=0
-has status-marks && M=1
-has claude-usage && U=1
-[ "$M$U" != 00 ] && write_layout "$M" "$U"
+L=0
+if [ "$M$U" != 00 ] && may_write layouts/status-marks.json; then write_layout "$M" "$U"; L=1; fi
 
 if [ "$USE" = 1 ]; then
-  has ft-salmon && set_theme
-  if [ "$M$U" != 00 ] && command -v herdr-app >/dev/null 2>&1; then
-    HERDR_APP_HOME=$APP herdr-app do layout.switch '{"name":"status-marks"}' >/dev/null && say "switched to the status-marks layout"
+  if [ "$T" = 1 ]; then set_theme; fi
+  if [ "$L" = 1 ] && command -v herdr-app >/dev/null 2>&1; then
+    if HERDR_APP_HOME=$APP herdr-app do layout.switch '{"name":"status-marks"}' >/dev/null; then say "switched to the status-marks layout"
+    else say "could not switch layout: press ctrl-shift-l in Herdr" >&2; fi
   fi
-else
-  [ "$M$U" != 00 ] && say "Switch layout: ctrl-shift-l, or herdr-app do layout.switch '{\"name\":\"status-marks\"}'"
+elif [ "$L" = 1 ]; then
+  say "Switch layout: ctrl-shift-l, or herdr-app do layout.switch '{\"name\":\"status-marks\"}'"
 fi
+if [ "$SKIPPED" = 1 ]; then say "Some parts were skipped (listed above): rename or remove what is in the way and run again." >&2; exit 3; fi
+exit 0
