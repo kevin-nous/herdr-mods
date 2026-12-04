@@ -50,7 +50,12 @@ class Pick(unittest.TestCase):
         self.assertEqual(pick.command_for("/srv/.claude-ci"), "env CLAUDE_CONFIG_DIR=/srv/.claude-ci claude")
         self.assertEqual(pick.command_for("/srv/my claude"), "env CLAUDE_CONFIG_DIR='/srv/my claude' claude")
 
-    def test_command_runs_through_command_substitution(self):
+    def test_command_runs_from_the_shell(self):
+        for folder in ("/srv/.claude-ci", "/srv/my claude"):
+            prefix = pick.command_for(folder).removesuffix(" claude")
+            out = subprocess.run(["sh", "-c", 'eval "$1 printenv CLAUDE_CONFIG_DIR"', "_", prefix],
+                                 capture_output=True, text=True)
+            self.assertEqual(out.stdout.strip(), folder)
         prefix = pick.command_for("/srv/.claude-ci").removesuffix(" claude")
         out = subprocess.run(["sh", "-c", '$(printf %s "$1") printenv CLAUDE_CONFIG_DIR', "_", prefix],
                              capture_output=True, text=True)
@@ -64,8 +69,17 @@ class Pick(unittest.TestCase):
         self.assertEqual((r["state"], r["error"]), ("ok", "rate-limited"))
 
     def test_odd_cache_shapes_read_as_no_data(self):
-        for bad in ({"usage": []}, {"usage": {"five_hour": "x", "seven_day": None}}, {"fetched_at": "soon"}):
+        nan = float("nan")
+        for bad in ({"usage": []}, {"usage": {"five_hour": "x", "seven_day": None}},
+                    {"usage": {"five_hour": {"utilization": True}, "seven_day": {"utilization": nan}}}):
             self.assertEqual(pick.row("a", "/h/.claude-a", True, bad, NOW)["state"], "no data")
+
+    def test_unknown_or_future_age(self):
+        figures = cached(10, 10)
+        r = pick.row("a", "/h/.claude-a", True, {**figures, "fetched_at": "soon"}, NOW)
+        self.assertEqual((r["state"], r["stale"], r["minutes_old"]), ("ok", True, None))
+        r = pick.row("a", "/h/.claude-a", True, {**figures, "fetched_at": NOW + 600}, NOW)
+        self.assertEqual((r["stale"], r["minutes_old"]), (False, 0))
 
 
     def run_main(self, args, cache):

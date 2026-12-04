@@ -56,7 +56,8 @@ only adds fields, never renames or removes them.
 
 [refresher/claude-pick](refresher/claude-pick) ranks the accounts the refresher knows by room left: usable accounts
 first, by 5-hour use then weekly use. An account is left out at 90% of either window, when it has no sign-in, or when
-it has no figures yet. An account whose last refresh failed still ranks on its last figures, with `error` saying why.
+it has no figures yet. An account whose last refresh failed, or whose figures are over 15 minutes old, still ranks on its last figures:
+`error` says why, and `stale` marks old ones.
 `claude-pick --cmd` prints only the command for the best one, and `claude-pick --json` prints
 `{"best": "<command or null>", "accounts": [...]}`, each account with `label`, `config_dir`, `command`, `state`
 (`ok`, `near limit`, `signed out`, `no data`), `usable`, `five_hour`, `seven_day`, `five_hour_resets_at`,

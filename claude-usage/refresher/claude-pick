@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """claude-pick [--cmd | --json]: which Claude Code account to start the next session on. See claude-usage/README.md."""
 import json
+import math
 import os
 import shlex
 import sys
@@ -16,19 +17,21 @@ STALE_S = 15 * 60
 def command_for(folder):
     if folder == os.path.expanduser("~/.claude"):
         return "claude"
-    # env, not a VAR=value prefix, so that $(claude-pick --cmd) runs as it reads.
+    # env, not a VAR=value prefix, so that eval "$(claude-pick --cmd)" also works as $(claude-pick --cmd).
     return f"env CLAUDE_CONFIG_DIR={shlex.quote(folder)} claude"
 
 
 def pct(window):
     value = window.get("utilization") if isinstance(window, dict) else None
-    return round(value) if isinstance(value, (int, float)) else None
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    return round(value) if ok else None
 
 
 def row(label, folder, signed_in, cached, now):
     usage = cached.get("usage") if isinstance(cached.get("usage"), dict) else {}
     five, week = pct(usage.get("five_hour")), pct(usage.get("seven_day"))
-    age = now - cached["fetched_at"] if isinstance(cached.get("fetched_at"), (int, float)) else None
+    fetched = cached.get("fetched_at")
+    age = max(0, now - fetched) if isinstance(fetched, (int, float)) and math.isfinite(fetched) else None
     if not signed_in:
         state = "signed out"
     elif five is None or week is None:
@@ -40,7 +43,8 @@ def row(label, folder, signed_in, cached, now):
     return {
         "label": label, "config_dir": folder, "command": command_for(folder), "state": state, "usable": state == "ok",
         "five_hour": five, "seven_day": week, "five_hour_resets_at": (usage.get("five_hour") or {}).get("resets_at") if isinstance(usage.get("five_hour"), dict) else None,
-        "minutes_old": None if age is None else int(age // 60), "stale": age is not None and age > STALE_S, "error": cached.get("error"),
+        "minutes_old": None if age is None else int(age // 60),
+        "stale": five is not None and (age is None or age > STALE_S), "error": cached.get("error"),
     }
 
 
@@ -63,7 +67,7 @@ def main(argv):
     else:
         for r in rows:
             figures = "" if r["five_hour"] is None else f"5-hour {r['five_hour']:3}%  week {r['seven_day']:3}%  "
-            old = f", figures {r['minutes_old']} min old" if r["stale"] else ""
+            old = "" if not r["stale"] else f", figures {r['minutes_old']} min old" if r["minutes_old"] is not None else ", figures of unknown age"
             print(f"{r['label']:12} {figures}{r['state']}{old}")
         print(f"use: {best['command']}" if best else "use: none, every account is near a limit, signed out or has no figures")
     return 0 if best else 1
