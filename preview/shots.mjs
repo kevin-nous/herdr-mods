@@ -189,6 +189,7 @@ try {
   crop(full, "status-agents", 0, 380, SIDE, 345);
   crop(full, "claude-usage", 0, 722, SIDE, 108);
   crop(full, "status-pane", SIDE, 54, W - SIDE - 2, 44);
+  rmSync(full);
 
   // The run-through: ⌥E opens the oldest asking agent; skip to the next; the end card.
   const shared = () => JSON.parse(readFileSync(join(app, "shared.json"), "utf8")).runthrough ?? {};
