@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs these Herdr mods into the Herdr app's home (~/.config/herdr-app, or $HERDR_APP_HOME).
 #
-#   ./install.sh                     every pack: runthrough, status-marks, claude-usage, ft-salmon
-#   ./install.sh runthrough ft-salmon   only those
+#   ./install.sh                     both packs: status-marks, ft-salmon
+#   ./install.sh ft-salmon           only that one
 #   ./install.sh --link ...          symlink the mod folders instead of copying them (for working on them)
 #   ./install.sh --use ...           also switch to the status-marks layout and the ft-salmon light theme
 #   ./install.sh --uninstall         remove what this script added (keys stay; see the README)
@@ -23,12 +23,12 @@ for a in "$@"; do
     --link) LINK=1 ;;
     --use) USE=1 ;;
     --uninstall) UNINSTALL=1 ;;
-    runthrough|status-marks|claude-usage|ft-salmon) PACKS="$PACKS $a" ;;
+    status-marks|ft-salmon) PACKS="$PACKS $a" ;;
     -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
-    *) echo "unknown argument: $a (packs: runthrough status-marks claude-usage ft-salmon)" >&2; exit 2 ;;
+    *) echo "unknown argument: $a (packs: status-marks ft-salmon)" >&2; exit 2 ;;
   esac
 done
-[ -n "$PACKS" ] || PACKS="runthrough status-marks claude-usage ft-salmon"
+[ -n "$PACKS" ] || PACKS="status-marks ft-salmon"
 has() { case " $PACKS " in *" $1 "*) return 0 ;; esac; return 1; }
 
 say() { printf '%s\n' "$*"; }
@@ -38,10 +38,6 @@ if [ ! -d "$APP" ]; then
   exit 1
 fi
 
-LAUNCH_LABEL=dev.herdr-mods.claude-usage
-PLIST=$HOME/Library/LaunchAgents/$LAUNCH_LABEL.plist
-SHARE=$HOME/.local/share/herdr-mods
-REAL_HOME=$(python3 -c 'import os, pwd; print(pwd.getpwuid(os.getuid()).pw_dir)')
 # The files outside mods/ this script wrote, one path under $APP per line.
 OWNED=$APP/.herdr-mods-files
 SKIPPED=0
@@ -106,12 +102,11 @@ for t in taken:
 PY
 }
 
-# Herdr's own main layout with the status mods in place of its tabs, agents list and pane header, and the usage panel
-# above the sidebar's footer.
+# Herdr's own main layout with the status mods in place of its tabs, agents list and pane header.
 write_layout() {
-  python3 - "$APP/layouts" "$1" "$2" <<'PY'
+  python3 - "$APP/layouts" <<'PY'
 import json, os, sys
-folder, marks, usage = sys.argv[1], sys.argv[2] == "1", sys.argv[3] == "1"
+folder = sys.argv[1]
 src = os.path.join(folder, "main.json")
 if not os.path.exists(src):
     sys.exit(f"no {src}: start Herdr once so it writes its own layouts")
@@ -119,19 +114,14 @@ layout = json.load(open(src))
 # Herdr up to 0.1.18 draws these with tabs, agents and pane; from 0.1.19 with sheet-tabs, sheet-side (part "agents")
 # and sheet-pane.
 swap = {"tabs": "status-tabs", "sheet-tabs": "status-tabs", "agents": "status-agents", "pane": "status-pane",
-        "sheet-pane": "status-pane"} if marks else {}
+        "sheet-pane": "status-pane"}
 def walk(node):
     if isinstance(node, dict):
         c = node.get("content")
-        if isinstance(c, dict) and marks and c.get("mod") == "sheet-side" and (c.get("props") or {}).get("part") == "agents":
+        if isinstance(c, dict) and c.get("mod") == "sheet-side" and (c.get("props") or {}).get("part") == "agents":
             node["content"] = c = {"mod": "status-agents"}
         if isinstance(c, dict) and c.get("mod") in swap:
             node["content"] = c = {"mod": swap[c["mod"]]}
-        kids = node.get("children")
-        if usage and isinstance(kids, list) and node.get("id") == "sidebar":
-            at = next((i for i, k in enumerate(kids) if isinstance(k, dict) and k.get("id") == "sidebar-footer"), len(kids))
-            if not any(isinstance(k, dict) and k.get("id") == "usage" for k in kids):
-                kids.insert(at, {"id": "usage", "type": "block", "size": {"px": 112}, "content": {"mod": "claude-usage"}})
         for v in node.values():
             walk(v)
     elif isinstance(node, list):
@@ -167,53 +157,10 @@ print("settings.json: light theme ft-salmon")
 PY
 }
 
-install_refresher() {
-  mkdir -p "$SHARE"
-  cp "$HERE/claude-usage/refresher/refresh.py" "$HERE/claude-usage/refresher/claude-pick" "$SHARE/"
-  say "$SHARE/refresh.py, $SHARE/claude-pick"
-  mkdir -p "$HOME/.local/bin"
-  if [ -L "$HOME/.local/bin/claude-pick" ] && [ "$(readlink "$HOME/.local/bin/claude-pick")" = "$SHARE/claude-pick" ]; then :
-  elif [ -e "$HOME/.local/bin/claude-pick" ] || [ -L "$HOME/.local/bin/claude-pick" ]; then say "SKIP ~/.local/bin/claude-pick: something of that name is already there" >&2; SKIPPED=1
-  else ln -s "$SHARE/claude-pick" "$HOME/.local/bin/claude-pick"; say "~/.local/bin/claude-pick"; fi
-  if [ "$(uname -s)" = Darwin ]; then
-    mkdir -p "$(dirname "$PLIST")" "$HOME/Library/Logs"
-    PY3=$(command -v python3)
-    cat > "$PLIST" <<PL
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>$LAUNCH_LABEL</string>
-  <key>ProgramArguments</key>
-  <array><string>$PY3</string><string>$SHARE/refresh.py</string></array>
-  <key>StartInterval</key><integer>300</integer>
-  <key>RunAtLoad</key><true/>
-  <key>StandardErrorPath</key><string>$HOME/Library/Logs/herdr-mods-claude-usage.log</string>
-</dict>
-</plist>
-PL
-    say "$PLIST"
-    # launchctl acts on the logged-in user's session whatever HOME says: only load the job for the real home.
-    if [ "$HOME" = "$REAL_HOME" ]; then
-      launchctl bootout "gui/$(id -u)/$LAUNCH_LABEL" 2>/dev/null || true
-      if launchctl bootstrap "gui/$(id -u)" "$PLIST"; then say "launchd job $LAUNCH_LABEL loaded (every 5 minutes)"
-      else say "launchctl could not load $PLIST: run launchctl bootstrap gui/$(id -u) $PLIST" >&2; fi
-    else
-      say "launchd job not loaded: HOME is not your real home (a test install)"
-    fi
-  else
-    say "Not macOS: run it every 5 minutes yourself, e.g. a crontab line:"
-    say "  */5 * * * * python3 $SHARE/refresh.py"
-  fi
-  # launchd's RunAtLoad has just run it on a real install.
-  [ "$HOME" = "$REAL_HOME" ] && [ "$(uname -s)" = Darwin ] && return 0
-  python3 "$SHARE/refresh.py" || say "the first refresh failed; see the panel or run it by hand" >&2
-}
-
 if [ "$UNINSTALL" = 1 ]; then
   THEME_OWNED=0
   if owned themes/ft-salmon.json; then THEME_OWNED=1; fi
-  for m in runthrough status-tabs status-agents status-pane claude-usage; do remove_mod "$m"; done
+  for m in status-tabs status-agents status-pane; do remove_mod "$m"; done
   if [ -f "$OWNED" ]; then
     while IFS= read -r f; do [ -n "$f" ] && rm -f "$APP/$f" && say "removed $f"; done < "$OWNED"
     rm -f "$OWNED"
@@ -237,28 +184,17 @@ if isinstance(t, dict) and t.get("light") == "ft-salmon":
     print("settings.json: light theme back to Herdr's default")
 PY
   fi
-  if [ -f "$PLIST" ]; then
-    if [ "$HOME" = "$REAL_HOME" ]; then launchctl bootout "gui/$(id -u)/$LAUNCH_LABEL" 2>/dev/null || true; fi
-    rm -f "$PLIST"
-  fi
-  if [ -L "$HOME/.local/bin/claude-pick" ] && [ "$(readlink "$HOME/.local/bin/claude-pick")" = "$SHARE/claude-pick" ]; then
-    rm "$HOME/.local/bin/claude-pick"
-  fi
-  rm -rf "$SHARE"
   say "Done. Keys this script added are still in keys.json (a backup from before is beside it)."
   exit 0
 fi
 
 # A pack's keys go in only when all its mods did.
-if has runthrough && put_mod "$HERE/runthrough/mods/runthrough"; then merge_keys "$HERE/runthrough/keys.json"; fi
 M=0
 if has status-marks; then
   M=1
   for m in status-tabs status-agents status-pane; do put_mod "$HERE/status-marks/mods/$m" || M=0; done
   if [ "$M" = 1 ]; then merge_keys "$HERE/status-marks/keys.json"; fi
 fi
-U=0
-if has claude-usage && put_mod "$HERE/claude-usage/mods/claude-usage"; then U=1; install_refresher; fi
 T=0
 if has ft-salmon && may_write themes/ft-salmon.json; then
   mkdir -p "$APP/themes"
@@ -268,10 +204,10 @@ if has ft-salmon && may_write themes/ft-salmon.json; then
   T=1
 fi
 L=0
-if [ "$M$U" != 00 ] && [ ! -f "$APP/layouts/main.json" ]; then
+if [ "$M" = 1 ] && [ ! -f "$APP/layouts/main.json" ]; then
   say "SKIP layouts/status-marks.json: no layouts/main.json yet; start Herdr once and run this again" >&2; SKIPPED=1
-elif [ "$M$U" != 00 ] && may_write layouts/status-marks.json; then
-  write_layout "$M" "$U"; claim layouts/status-marks.json; L=1
+elif [ "$M" = 1 ] && may_write layouts/status-marks.json; then
+  write_layout; claim layouts/status-marks.json; L=1
 fi
 
 if [ "$USE" = 1 ]; then

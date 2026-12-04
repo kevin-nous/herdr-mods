@@ -2,7 +2,7 @@
 // A stand-in agent that waits on you until you type into it, for shots.mjs.
 //   fake-waiting.mjs <status: blocked | done> <title> <screen text, "\n" for line breaks>
 // It reports its state to Herdr with OSC 7501 (as fake-agent.mjs does). The first key it gets is
-// the answer: it reports working and shows what it got, so the run-through moves on.
+// the answer: it reports working and shows what it got, so its state changes.
 const [status, title, screen = ""] = process.argv.slice(2);
 const out = process.stdout;
 const report = (s) => out.write(`\x1b]7501;state=${s}:app=claude-code\x07`);
