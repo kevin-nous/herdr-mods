@@ -184,7 +184,7 @@ try {
   // Layout pixels are points × the window's zoom (1.2): the 268 px sidebar is 322 pt wide.
   const Z = 1.2, SIDE = 268 * Z;
   // The whole window above the bottom 66 pt, where Herdr's own update toast sits (no command closes it).
-  crop(full, "overview", 0, 0, W, H - 66);
+  crop(full, "overview", 1, 1, W - 2, H - 66);  // at a 0,0 offset sips centres the crop instead
   crop(full, "status-tabs", SIDE, 1, W - SIDE - 2, 47);
   crop(full, "status-agents", 0, 380, SIDE, 345);
   crop(full, "claude-usage", 0, 722, SIDE, 108);
