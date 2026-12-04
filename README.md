@@ -36,7 +36,7 @@ $ claude-pick
 work         5-hour  12%  week  40%  ok
 claude       5-hour  67%  week  96%  near limit
 spare        signed out
-use: CLAUDE_CONFIG_DIR=~/.claude-work claude
+use: env CLAUDE_CONFIG_DIR=/Users/you/.claude-work claude
 $ $(claude-pick --cmd) -p "fix the flaky test"     # start on whichever account has the most room
 $ claude-pick --json                                # every account, for scripts and agents
 ```

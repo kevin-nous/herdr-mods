@@ -30,7 +30,7 @@ Anything can read these: the panel, `claude-pick`, your own scripts, an agent de
 only adds fields, never renames or removes them.
 
 - `~/.cache/claude-quota/<key>.json`, one per account, where `<key>` is the first 8 hex characters of the SHA-256 of
-  the account's config folder path as written (e.g. `/Users/you/.claude-work`, no trailing slash).
+  the account's config folder as an absolute path, `~` expanded and no trailing slash (e.g. `/Users/you/.claude-work`).
 - `~/.cache/claude-quota/index.json`: `[{"label": "work", "file": "1a2b3c4d.json"}, ...]`.
 
 ```json
@@ -56,7 +56,8 @@ only adds fields, never renames or removes them.
 
 [refresher/claude-pick](refresher/claude-pick) ranks the accounts the refresher knows by room left: usable accounts
 first, by 5-hour use then weekly use. An account is left out at 90% of either window, when it has no sign-in, or when
-it has no figures yet. `claude-pick --cmd` prints only the command for the best one, and `claude-pick --json` prints
+it has no figures yet. An account whose last refresh failed still ranks on its last figures, with `error` saying why.
+`claude-pick --cmd` prints only the command for the best one, and `claude-pick --json` prints
 `{"best": "<command or null>", "accounts": [...]}`, each account with `label`, `config_dir`, `command`, `state`
 (`ok`, `near limit`, `signed out`, `no data`), `usable`, `five_hour`, `seven_day`, `five_hour_resets_at`,
 `minutes_old`, `stale` and `error`. It exits 1 when no account is usable.

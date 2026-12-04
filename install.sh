@@ -173,7 +173,7 @@ install_refresher() {
   say "$SHARE/refresh.py, $SHARE/claude-pick"
   mkdir -p "$HOME/.local/bin"
   if [ -L "$HOME/.local/bin/claude-pick" ] && [ "$(readlink "$HOME/.local/bin/claude-pick")" = "$SHARE/claude-pick" ]; then :
-  elif [ -e "$HOME/.local/bin/claude-pick" ]; then say "SKIP ~/.local/bin/claude-pick: something of that name is already there" >&2; SKIPPED=1
+  elif [ -e "$HOME/.local/bin/claude-pick" ] || [ -L "$HOME/.local/bin/claude-pick" ]; then say "SKIP ~/.local/bin/claude-pick: something of that name is already there" >&2; SKIPPED=1
   else ln -s "$SHARE/claude-pick" "$HOME/.local/bin/claude-pick"; say "~/.local/bin/claude-pick"; fi
   if [ "$(uname -s)" = Darwin ]; then
     mkdir -p "$(dirname "$PLIST")" "$HOME/Library/Logs"

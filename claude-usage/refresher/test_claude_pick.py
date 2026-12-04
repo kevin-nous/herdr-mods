@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import unittest
 from unittest import mock
 
@@ -46,8 +47,25 @@ class Pick(unittest.TestCase):
     def test_command(self):
         home = os.path.expanduser("~")
         self.assertEqual(pick.command_for(os.path.join(home, ".claude")), "claude")
-        self.assertEqual(pick.command_for(os.path.join(home, ".claude-work")), "CLAUDE_CONFIG_DIR=~/.claude-work claude")
-        self.assertEqual(pick.command_for("/srv/claude-ci"), "CLAUDE_CONFIG_DIR=/srv/claude-ci claude")
+        self.assertEqual(pick.command_for("/srv/.claude-ci"), "env CLAUDE_CONFIG_DIR=/srv/.claude-ci claude")
+        self.assertEqual(pick.command_for("/srv/my claude"), "env CLAUDE_CONFIG_DIR='/srv/my claude' claude")
+
+    def test_command_runs_through_command_substitution(self):
+        prefix = pick.command_for("/srv/.claude-ci").removesuffix(" claude")
+        out = subprocess.run(["sh", "-c", '$(printf %s "$1") printenv CLAUDE_CONFIG_DIR', "_", prefix],
+                             capture_output=True, text=True)
+        self.assertEqual(out.stdout.strip(), "/srv/.claude-ci")
+
+    def test_stale_boundary_and_failed_refresh(self):
+        self.assertFalse(pick.row("a", "/h/.claude-a", True, cached(10, 10, minutes_old=15), NOW)["stale"])
+        r = pick.row("a", "/h/.claude-a", True, cached(10, 10, minutes_old=15.5), NOW)
+        self.assertEqual((r["stale"], r["minutes_old"]), (True, 15))
+        r = pick.row("a", "/h/.claude-a", True, cached(10, 10, error="rate-limited"), NOW)
+        self.assertEqual((r["state"], r["error"]), ("ok", "rate-limited"))
+
+    def test_odd_cache_shapes_read_as_no_data(self):
+        for bad in ({"usage": []}, {"usage": {"five_hour": "x", "seven_day": None}}, {"fetched_at": "soon"}):
+            self.assertEqual(pick.row("a", "/h/.claude-a", True, bad, NOW)["state"], "no data")
 
 
     def run_main(self, args, cache):
@@ -62,11 +80,18 @@ class Pick(unittest.TestCase):
 
     def test_cmd_and_json(self):
         cache = {"full": cached(99, 10), "room": cached(10, 10)}
-        self.assertEqual(self.run_main(["--cmd"], cache), (0, "CLAUDE_CONFIG_DIR=/h/.claude-room claude\n"))
+        self.assertEqual(self.run_main(["--cmd"], cache), (0, "env CLAUDE_CONFIG_DIR=/h/.claude-room claude\n"))
         code, out = self.run_main(["--json"], cache)
         data = json.loads(out)
         self.assertEqual((code, data["best"], [a["label"] for a in data["accounts"]]),
-                         (0, "CLAUDE_CONFIG_DIR=/h/.claude-room claude", ["room", "full"]))
+                         (0, "env CLAUDE_CONFIG_DIR=/h/.claude-room claude", ["room", "full"]))
+
+    def test_table(self):
+        code, out = self.run_main([], {"full": cached(99, 10), "room": cached(10, 20, minutes_old=30)})
+        self.assertEqual((code, out.splitlines()), (0, [
+            "room         5-hour  10%  week  20%  ok, figures 30 min old",
+            "full         5-hour  99%  week  10%  near limit",
+            "use: env CLAUDE_CONFIG_DIR=/h/.claude-room claude"]))
 
     def test_exit_1_when_nothing_usable(self):
         code, out = self.run_main(["--cmd"], {"full": cached(99, 10)})

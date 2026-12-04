@@ -40,8 +40,11 @@ def keychain_service(folder):
 def has_sign_in(folder):
     if not KEYCHAIN:
         return os.path.isfile(os.path.join(folder, ".credentials.json"))
-    r = subprocess.run(["security", "find-generic-password", "-s", keychain_service(folder)],
-                       capture_output=True, timeout=10)
+    try:
+        r = subprocess.run(["security", "find-generic-password", "-s", keychain_service(folder)],
+                           capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return False
     return r.returncode == 0
 
 
