@@ -3,3 +3,4 @@ herdr.d.ts
 shots/tmp/
 __pycache__/
 .DS_Store
+notch/.build/

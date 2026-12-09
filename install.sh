@@ -1,8 +1,9 @@
 #!/bin/sh
 # Installs these Herdr mods into the Herdr app's home (~/.config/herdr-app, or $HERDR_APP_HOME).
 #
-#   ./install.sh                     both packs: status-marks, ft-salmon
+#   ./install.sh                     both mod packs: status-marks, ft-salmon
 #   ./install.sh ft-salmon           only that one
+#   ./install.sh notch               the notch app (macOS): builds it, puts it in ~/Applications, starts it at login
 #   ./install.sh --link ...          symlink the mod folders instead of copying them (for working on them)
 #   ./install.sh --use ...           also switch to the status-marks layout and the ft-salmon light theme
 #   ./install.sh --uninstall         remove what this script added (keys stay; see the README)
@@ -23,9 +24,9 @@ for a in "$@"; do
     --link) LINK=1 ;;
     --use) USE=1 ;;
     --uninstall) UNINSTALL=1 ;;
-    status-marks|ft-salmon) PACKS="$PACKS $a" ;;
+    status-marks|ft-salmon|notch) PACKS="$PACKS $a" ;;
     -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
-    *) echo "unknown argument: $a (packs: status-marks ft-salmon)" >&2; exit 2 ;;
+    *) echo "unknown argument: $a (packs: status-marks ft-salmon notch)" >&2; exit 2 ;;
   esac
 done
 [ -n "$PACKS" ] || PACKS="status-marks ft-salmon"
@@ -157,7 +158,46 @@ print("settings.json: light theme ft-salmon")
 PY
 }
 
+
+# The notch: a separate macOS app, not a Herdr mod. Ours when its bundle id is the one notch/build.sh writes.
+NOTCH_APP="$HOME/Applications/Herdr Notch.app"
+NOTCH_ID=dev.herdr-mods.notch
+NOTCH_AGENT="$HOME/Library/LaunchAgents/$NOTCH_ID.plist"
+notch_ours() { [ "$(defaults read "$NOTCH_APP/Contents/Info" CFBundleIdentifier 2>/dev/null)" = "$NOTCH_ID" ]; }
+
+install_notch() {
+  [ "$(uname)" = Darwin ] || { say "SKIP notch: it is a macOS app" >&2; SKIPPED=1; return 1; }
+  if [ -e "$NOTCH_APP" ] && ! notch_ours; then say "SKIP notch: a different $NOTCH_APP is there" >&2; SKIPPED=1; return 1; fi
+  mkdir -p "$HOME/Applications" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+  "$HERE/notch/build.sh" "$HOME/Applications" >/dev/null 2>"$HOME/Library/Logs/herdr-notch-build.log" || { say "notch: the build failed (run notch/build.sh to see why)" >&2; SKIPPED=1; return 1; }
+  cat > "$NOTCH_AGENT" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>$NOTCH_ID</string>
+	<key>ProgramArguments</key><array><string>$NOTCH_APP/Contents/MacOS/HerdrNotch</string></array>
+	<key>RunAtLoad</key><true/>
+	<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+	<key>ProcessType</key><string>Interactive</string>
+	<key>StandardErrorPath</key><string>$HOME/Library/Logs/herdr-notch.log</string>
+</dict>
+</plist>
+PLIST
+  launchctl bootout "gui/$(id -u)/$NOTCH_ID" >/dev/null 2>&1 || true
+  launchctl bootstrap "gui/$(id -u)" "$NOTCH_AGENT" && say "Herdr Notch.app in ~/Applications, started, and starts at login"
+}
+
+remove_notch() {
+  if [ -f "$NOTCH_AGENT" ]; then
+    launchctl bootout "gui/$(id -u)/$NOTCH_ID" >/dev/null 2>&1 || true
+    rm -f "$NOTCH_AGENT"; say "removed the notch's login item"
+  fi
+  if [ -e "$NOTCH_APP" ] && notch_ours; then rm -rf "$NOTCH_APP"; say "removed ~/Applications/Herdr Notch.app"; fi
+}
+
 if [ "$UNINSTALL" = 1 ]; then
+  remove_notch
   THEME_OWNED=0
   if owned themes/ft-salmon.json; then THEME_OWNED=1; fi
   for m in status-tabs status-agents status-pane; do remove_mod "$m"; done
@@ -203,6 +243,7 @@ if has ft-salmon && may_write themes/ft-salmon.json; then
   say "themes/ft-salmon.json"
   T=1
 fi
+if has notch; then install_notch || true; fi
 L=0
 if [ "$M" = 1 ] && [ ! -f "$APP/layouts/main.json" ]; then
   say "SKIP layouts/status-marks.json: no layouts/main.json yet; start Herdr once and run this again" >&2; SKIPPED=1

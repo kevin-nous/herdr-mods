@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import XCTest
+@testable import NotchCore
+
+final class AgentsTests: XCTestCase {
+    /// A terminal as hc gives it, cut to the fields the board reads.
+    func terminal(_ address: String, state: String?, parent: String? = nil, kind: String? = nil, msg: String = "",
+                  ms: Double = 1000, name: String? = nil, title: String = "a title", where place: String? = nil,
+                  live: String = "live", app: String = "claude-code") -> String {
+        var t: [String: Any] = ["address": address, "state": live, "title": title, "status_ms": ms]
+        if let parent { t["parent"] = parent } else { t["parent"] = NSNull() }
+        var labels: [String: String] = [:]
+        if let name { labels["pane.name"] = name }
+        if let place { labels["where"] = place }
+        t["labels"] = labels
+        if let state {
+            var s: [String: Any] = ["app": app, "state": state, "msg": msg]
+            if let kind { s["kind"] = kind }
+            t["status"] = s
+        } else {
+            t["status"] = NSNull()
+        }
+        let data = try! JSONSerialization.data(withJSONObject: t)
+        return String(data: data, encoding: .utf8)!
+    }
+
+    func snapshot(_ terminals: [String], seq: Int = 10) -> String {
+        "{\"channel\":null,\"seq\":\(seq),\"terminals\":[\(terminals.joined(separator: ","))]}"
+    }
+
+    func event(_ type: String, _ address: String, seq: Int, data: String) -> String {
+        "{\"jsonrpc\":\"2.0\",\"method\":\"event\",\"params\":{\"data\":\(data),\"seq\":\(seq),\"terminal\":\"\(address)\",\"type\":\"\(type)\"}}"
+    }
+
+    func testSnapshotKeepsOnlyLiveAgentsInIslandOrder() {
+        var board = Board()
+        board.apply(line: snapshot([
+            terminal("t1", state: "done", ms: 100),                       // Kevin's, your turn
+            terminal("t2", state: "done", parent: "t1", ms: 50),          // a worker's done: idle
+            terminal("t3", state: "working", ms: 300),
+            terminal("t4", state: "blocked", parent: "t1", kind: "permission", msg: "approve Bash: ls", ms: 200),
+            terminal("t5", state: "blocked", kind: "question", msg: "Which one?", ms: 400),
+            terminal("t6", state: nil),                                     // a shell: no status
+            terminal("t7", state: "working", live: "finished"),             // finished terminal
+            terminal("mini/t8", state: "idle", ms: 10),
+        ]))
+        let agents = board.agents
+        XCTAssertEqual(agents.map(\.address), ["t5", "t4", "t3", "t1", "mini/t8", "t2"])
+        XCTAssertEqual(agents.map(\.lane), [.needsYou, .needsYou, .working, .yourTurn, .idle, .idle])
+        XCTAssertEqual(agents[1].kind, "permission")
+        XCTAssertEqual(agents[1].message, "approve Bash: ls")
+        XCTAssertEqual(agents[4].machine, "mini")
+        XCTAssertNil(agents[0].machine)
+        XCTAssertEqual(Summary(agents), Summary(needsYou: 2, working: 1))
+    }
+
+    func testKevinsPanesComeFirstThenLongestWaiting() {
+        var board = Board()
+        board.apply(line: snapshot([
+            terminal("t1", state: "blocked", parent: "t9", ms: 10),
+            terminal("t2", state: "blocked", ms: 300),
+            terminal("t3", state: "blocked", ms: 200),
+        ]))
+        XCTAssertEqual(board.agents.map(\.address), ["t3", "t2", "t1"])
+    }
+
+    func testNameIsPaneLabelThenTitle() {
+        var board = Board()
+        board.apply(line: snapshot([
+            terminal("t1", state: "idle", name: "Reviewing", title: "x", where: "Knowledge / kb"),
+            terminal("t2", state: "idle", title: "Only a title"),
+        ]))
+        let byAddress = Dictionary(uniqueKeysWithValues: board.agents.map { ($0.address, $0) })
+        XCTAssertEqual(byAddress["t1"]?.name, "Reviewing")
+        XCTAssertEqual(byAddress["t1"]?.place, "Knowledge / kb")
+        XCTAssertEqual(byAddress["t2"]?.name, "Only a title")
+    }
+
+    func testEventsUpdateTheBoard() {
+        var board = Board()
+        board.apply(line: snapshot([terminal("t1", state: "working", ms: 100)], seq: 10))
+        // A status change, as the Status record with its time beside it.
+        board.apply(line: event("status", "t1", seq: 11,
+                                data: "{\"status\":{\"app\":\"claude-code\",\"state\":\"blocked\",\"kind\":\"permission\",\"msg\":\"approve Bash: rm x\"},\"status_ms\":500}"))
+        XCTAssertEqual(board.agents.first?.lane, .needsYou)
+        XCTAssertEqual(board.agents.first?.since, 500)
+        // The bare Status record works too.
+        board.apply(line: event("status", "t1", seq: 12, data: "{\"app\":\"claude-code\",\"state\":\"working\",\"msg\":\"Reading\"}"))
+        XCTAssertEqual(board.agents.first?.lane, .working)
+        XCTAssertEqual(board.agents.first?.message, "Reading")
+        // Labels.
+        board.apply(line: event("labels", "t1", seq: 13, data: "{\"labels\":{\"pane.name\":\"Renamed\"}}"))
+        XCTAssertEqual(board.agents.first?.name, "Renamed")
+        // An old event after a newer one is ignored.
+        board.apply(line: event("labels", "t1", seq: 12, data: "{\"labels\":{\"pane.name\":\"Stale\"}}"))
+        XCTAssertEqual(board.agents.first?.name, "Renamed")
+        // Finished, then removed.
+        board.apply(line: event("finished", "t1", seq: 14, data: "{\"exit_code\":0,\"finished_ms\":900,\"reason\":\"exited\"}"))
+        XCTAssertTrue(board.agents.isEmpty)
+        board.apply(line: event("created", "t2", seq: 15, data: terminal("t2", state: "idle")))
+        XCTAssertEqual(board.agents.map(\.address), ["t2"])
+        board.apply(line: event("removed", "t2", seq: 16, data: "{}"))
+        XCTAssertTrue(board.agents.isEmpty)
+    }
+
+    func testFreshSnapshotReplacesEverything() {
+        var board = Board()
+        board.apply(line: snapshot([terminal("t1", state: "idle")], seq: 10))
+        board.apply(line: "{\"jsonrpc\":\"2.0\",\"method\":\"missed\",\"params\":{}}")
+        board.apply(line: snapshot([terminal("t2", state: "idle")], seq: 40))
+        XCTAssertEqual(board.agents.map(\.address), ["t2"])
+        XCTAssertEqual(board.seq, 40)
+    }
+
+    func testHeartbeatCountsAsHeard() {
+        var board = Board()
+        XCTAssertFalse(board.apply(line: "{\"jsonrpc\":\"2.0\",\"method\":\"heartbeat\",\"params\":{\"seq\":3}}", now: 42))
+        XCTAssertEqual(board.heardAt, 42)
+        XCTAssertFalse(board.apply(line: "not json", now: 50))
+        XCTAssertEqual(board.heardAt, 42)
+    }
+
+    func testMachines() {
+        let json = "{\"machines\":[{\"name\":\"mini\",\"state\":\"connected\"},{\"name\":\"thinkpad\",\"state\":\"unreachable\",\"why\":\"x\"}]}"
+        XCTAssertEqual(Machine.list(from: Data(json.utf8)),
+                       [Machine(name: "mini", reachable: true), Machine(name: "thinkpad", reachable: false)])
+    }
+
+    func testAsk() {
+        let p = Ask(kind: "permission", message: "approve Bash: cd x && npm test")
+        XCTAssertEqual(p.tool, "Bash")
+        XCTAssertEqual(p.body, "cd x && npm test")
+        XCTAssertEqual(p.short, "Needs permission · Bash")
+        let q = Ask(kind: "question", message: "Which week: this one or last?")
+        XCTAssertNil(q.tool)
+        XCTAssertEqual(q.body, "Which week: this one or last?")
+        XCTAssertEqual(q.short, "Asks a question")
+        XCTAssertEqual(Ask(kind: nil, message: "approve the plan: yes").tool, nil)
+    }
+
+    func testAge() {
+        XCTAssertEqual(age(since: 0, now: 30_000), "now")
+        XCTAssertEqual(age(since: 0, now: 4 * 60_000), "4m")
+        XCTAssertEqual(age(since: 0, now: 2 * 3_600_000), "2h")
+        XCTAssertEqual(age(since: nil), "")
+    }
+}
