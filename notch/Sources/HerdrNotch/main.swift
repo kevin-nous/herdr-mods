@@ -103,8 +103,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func islandRect(margin: CGFloat = 0) -> NSRect {
         let size: CGSize
         switch island.mode {
-        case .closed: size = geometry.closed
-        case .peek: size = geometry.peek
+        case .closed: size = geometry.closed(island.summary)
+        case .peek: size = geometry.peek(island.summary)
         case .open:
             size = CGSize(width: Geometry.openWidth, height: geometry.openHeight(island.agents))
         }

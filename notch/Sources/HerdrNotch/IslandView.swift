@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The island: closed, peeking at a new ask, and open with every agent (PRD rules 5 to 9).
 
 import NotchCore
 import SwiftUI
@@ -11,8 +10,8 @@ struct Geometry: Equatable {
     static let wing: CGFloat = 36
     static let openWidth: CGFloat = 560
     static let openMaxHeight: CGFloat = 560
-    static let peekWidth: CGFloat = 440
-    static let peekRow: CGFloat = 34
+    static let peekWidth: CGFloat = 480
+    static let peekRow: CGFloat = 58
 
     func openHeight(_ agents: [Agent]) -> CGFloat {
         var h = notch.height + 14
@@ -25,8 +24,12 @@ struct Geometry: Equatable {
         return min(Geometry.openMaxHeight, max(notch.height + 90, h))
     }
 
-    var closed: CGSize { CGSize(width: notch.width + Geometry.wing * 2, height: notch.height) }
-    var peek: CGSize { CGSize(width: max(Geometry.peekWidth, closed.width), height: notch.height + Geometry.peekRow) }
+    static func wing(_ s: Summary) -> CGFloat { s.needsYou > 0 && s.working > 0 ? 64 : wing }
+
+    func closed(_ s: Summary) -> CGSize { CGSize(width: notch.width + Geometry.wing(s) * 2, height: notch.height) }
+    func peek(_ s: Summary) -> CGSize {
+        CGSize(width: max(Geometry.peekWidth, closed(s).width), height: notch.height + Geometry.peekRow)
+    }
 
     static let window = CGSize(width: openWidth + 40, height: openMaxHeight + 30)
 
@@ -62,8 +65,8 @@ struct IslandView: View {
 
     var islandSize: CGSize {
         switch island.mode {
-        case .closed: return geometry.closed
-        case .peek: return geometry.peek
+        case .closed: return geometry.closed(island.summary)
+        case .peek: return geometry.peek(island.summary)
         case .open: return CGSize(width: Geometry.openWidth, height: openHeight)
         }
     }
@@ -93,6 +96,7 @@ struct ClosedRow: View {
     let notch: CGSize
 
     var body: some View {
+        let wing = Geometry.wing(summary)
         HStack(spacing: 0) {
             ZStack {
                 if summary.needsYou > 0 {
@@ -103,18 +107,24 @@ struct ClosedRow: View {
                     Circle().stroke(Tint.idle, lineWidth: 1.5).frame(width: 9, height: 9)
                 }
             }
-            .frame(width: Geometry.wing)
+            .frame(width: wing)
             Color.clear.frame(width: notch.width)
-            ZStack {
+            HStack(spacing: 8) {
                 if summary.needsYou > 0 {
                     Text("\(summary.needsYou)").foregroundStyle(Tint.waiting)
-                } else if summary.working > 0 {
-                    Text("\(summary.working)").foregroundStyle(.white.opacity(0.8))
+                }
+                if summary.working > 0 {
+                    HStack(spacing: 3) {
+                        if summary.needsYou > 0 {
+                            WorkingRing(tint: Tint.claude, lineWidth: 1.5).frame(width: 8, height: 8)
+                        }
+                        Text("\(summary.working)").foregroundStyle(summary.needsYou > 0 ? Tint.claude : .white.opacity(0.8))
+                    }
                 }
             }
             .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
             .contentTransition(.numericText())
-            .frame(width: Geometry.wing)
+            .frame(width: wing)
         }
         .frame(height: notch.height)
         .accessibilityElement(children: .ignore)
@@ -138,22 +148,30 @@ struct PeekLine: View {
     let agent: Agent
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(agent.name)
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .layoutPriority(1)
-            if let m = agent.machine { Tag(text: m, color: .white.opacity(0.75), size: 10) }
-            Text(Rows.ask(agent))
-                .font(.system(size: 12))
-                .foregroundStyle(Tint.waiting)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 0)
+        let ask = Ask(kind: agent.kind, message: agent.message)
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Text(agent.name)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                if let m = agent.machine { Tag(text: m, color: .white.opacity(0.75), size: 10) }
+                Text(ask.short)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(Tint.waiting)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            Text(ask.body)
+                .font(.system(size: 12, design: ask.tool != nil ? .monospaced : .default))
+                .foregroundStyle(.white.opacity(0.85))
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 22)
-        .frame(height: Geometry.peekRow)
+        .padding(.horizontal, 24)
+        .padding(.top, 2)
+        .frame(height: Geometry.peekRow, alignment: .top)
     }
 }
 
@@ -163,7 +181,7 @@ enum Rows {
     static func cardHeight(_ a: Agent) -> CGFloat {
         let wrapped = a.message.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + $1.count / 64 + 1 }
         let lines = min(8, max(1, wrapped))
-        return rowHeight + CGFloat(lines) * 15 + (a.kind == "permission" ? 98 : 78)
+        return rowHeight + CGFloat(lines) * 15 + (a.kind == "permission" ? 50 : 30)
     }
 
     static func ask(_ a: Agent) -> String {
@@ -296,7 +314,17 @@ struct AgentRow: View {
                 Text(age(since: agent.since, now: now.timeIntervalSince1970 * 1000))
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
                     .foregroundStyle(agent.lane == .idle ? .white.opacity(0.4) : tint)
-                if agent.lane != .needsYou {
+                if agent.lane == .needsYou {
+                    Button { onOpen(agent.address) } label: {
+                        Label("Open", systemImage: "arrow.up.forward.app")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Tint.waiting.opacity(hovered ? 0.28 : 0.18), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Tint.waiting)
+                } else {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.white.opacity(hovered ? 0.6 : 0.25))
@@ -305,18 +333,6 @@ struct AgentRow: View {
             .frame(height: Rows.rowHeight - 12)
             if agent.lane == .needsYou {
                 AskBox(ask: Ask(kind: agent.kind, message: agent.message))
-                HStack {
-                    Spacer()
-                    Button { onOpen(agent.address) } label: {
-                        Label("Open", systemImage: "arrow.up.forward.app")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(.white.opacity(0.1), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.white.opacity(0.85))
-                }
             }
         }
         .padding(.horizontal, 10)
@@ -390,8 +406,6 @@ struct AskBox: View {
                 .padding(8)
                 .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
         }
-        .padding(8)
-        .background(Tint.waiting.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Tint.waiting.opacity(0.25), lineWidth: 1))
+        .padding(.bottom, 4)
     }
 }
