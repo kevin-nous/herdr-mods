@@ -72,7 +72,12 @@ final class Island: ObservableObject {
         seenAsks = keys
         agents = next
         let was = summary
-        summary = Summary(next)
+        let now = Summary(next)
+        if Geometry.wing(now) != Geometry.wing(was) {
+            withAnimation(Geometry.wing(now) > Geometry.wing(was) ? Motion.grow : Motion.shrink) { summary = now }
+        } else {
+            summary = now
+        }
         if summary != was || !seeded {
             log("agents \(next.count): \(summary.needsYou) need you, \(summary.working) working"
                 + (fresh.isEmpty || !seeded ? "" : "; new ask from \(fresh.map(\.address).joined(separator: ", "))"))

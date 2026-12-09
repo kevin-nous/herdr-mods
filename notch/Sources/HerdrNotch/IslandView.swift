@@ -184,11 +184,6 @@ enum Rows {
         return rowHeight + CGFloat(lines) * 15 + (a.kind == "permission" ? 50 : 30)
     }
 
-    static func ask(_ a: Agent) -> String {
-        let ask = Ask(kind: a.kind, message: a.message)
-        return ask.body.isEmpty ? ask.short : "\(ask.short): \(ask.body)"
-    }
-
     static func line(_ a: Agent) -> String {
         switch a.lane {
         case .needsYou: return Ask(kind: a.kind, message: a.message).short
