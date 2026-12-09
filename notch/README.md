@@ -35,7 +35,7 @@ It needs Swift (Xcode or `xcode-select --install`), macOS 14 or later, and hc at
 cd notch
 swift test                                              # the feed, the states and the order
 swift run HerdrNotch --fixture preview/agents.jsonl     # the island with made-up agents instead of hc's
-swift run HerdrNotch --fixture preview/agents.jsonl --shot ../shots/tmp   # closed, peek and open as PNGs, light and dark
+swift run HerdrNotch --fixture preview/agents.jsonl --shot ../shots/tmp   # closed, peek and open as PNGs, light and dark (shots/notch-*.png are crops of these)
 ```
 
 ## Licence

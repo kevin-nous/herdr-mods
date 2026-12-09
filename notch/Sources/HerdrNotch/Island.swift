@@ -81,6 +81,7 @@ final class Island: ObservableObject {
             seeded = true
             return
         }
+        if case .peek(let address) = mode, agent(address) == nil { setMode(.closed) }
         if let first = fresh.first, mode != .open, !herdrInFront {
             peek(first.address)
         }
@@ -91,6 +92,8 @@ final class Island: ObservableObject {
             let (code, data) = await Tools.run(Tools.hc, ["machine", "ls", "--json"])
             if code == 0 {
                 lostMachines = Machine.list(from: data).filter { !$0.reachable }.map(\.name)
+            } else {
+                log("hc machine ls failed (exit \(code)); keeping the last machine list")
             }
             try? await Task.sleep(for: .seconds(30))
         }

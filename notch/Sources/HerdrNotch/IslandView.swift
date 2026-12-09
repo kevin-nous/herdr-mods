@@ -78,7 +78,7 @@ struct IslandView: View {
         case .peek(let address):
             VStack(spacing: 0) {
                 ClosedRow(summary: island.summary, notch: geometry.notch)
-                if let a = island.agent(address) { PeekLine(agent: a) }
+                if let a = island.agent(address) { PeekLine(agent: a) } else { Spacer(minLength: 0) }
             }
             .transition(.opacity)
         case .open:
@@ -161,7 +161,8 @@ enum Rows {
     static let rowHeight: CGFloat = 46
 
     static func cardHeight(_ a: Agent) -> CGFloat {
-        let lines = min(8, max(1, a.message.count / 64 + 1))
+        let wrapped = a.message.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + $1.count / 64 + 1 }
+        let lines = min(8, max(1, wrapped))
         return rowHeight + CGFloat(lines) * 15 + (a.kind == "permission" ? 98 : 78)
     }
 
@@ -187,20 +188,29 @@ struct OpenList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+            // Each side keeps clear of the camera, which hides whatever is drawn under it.
+            let side = max(0, (Geometry.openWidth - notch.width) / 2 - IslandShape.shoulderMax - 16)
+            HStack(spacing: 0) {
                 Text(headline)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.85))
-                Spacer(minLength: notch.width)
-                ForEach(island.lostMachines, id: \.self) { m in
-                    Text("\(m) offline").font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+                    .lineLimit(1)
+                    .frame(width: side, alignment: .leading)
+                Color.clear.frame(width: notch.width)
+                HStack(spacing: 8) {
+                    ForEach(island.lostMachines, id: \.self) { m in
+                        Text("\(m) offline").font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+                    }
+                    if island.feedQuiet {
+                        Text(quietText).font(.system(size: 11)).foregroundStyle(Tint.waiting.opacity(0.8))
+                    }
                 }
-                if island.feedQuiet {
-                    Text(quietText).font(.system(size: 11)).foregroundStyle(Tint.waiting.opacity(0.8))
-                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: side, alignment: .trailing)
             }
             .frame(height: notch.height)
-            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity)
 
             if forShot {
                 rows
