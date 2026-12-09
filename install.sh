@@ -159,7 +159,6 @@ PY
 }
 
 
-# The notch: a separate macOS app, not a Herdr mod. Ours when its bundle id is the one notch/build.sh writes.
 NOTCH_APP="$HOME/Applications/Herdr Notch.app"
 NOTCH_ID=dev.herdr-mods.notch
 NOTCH_AGENT="$HOME/Library/LaunchAgents/$NOTCH_ID.plist"
@@ -185,7 +184,14 @@ install_notch() {
 </plist>
 PLIST
   launchctl bootout "gui/$(id -u)/$NOTCH_ID" >/dev/null 2>&1 || true
-  launchctl bootstrap "gui/$(id -u)" "$NOTCH_AGENT" && say "Herdr Notch.app in ~/Applications, started, and starts at login"
+  # bootout returns before the old job is gone, so the first bootstrap after an upgrade can fail.
+  for _ in 1 2 3 4 5; do
+    if launchctl bootstrap "gui/$(id -u)" "$NOTCH_AGENT" 2>/dev/null; then
+      say "Herdr Notch.app in ~/Applications, started, and starts at login"; return 0
+    fi
+    sleep 1
+  done
+  say "notch: built, but launchd would not start it: launchctl bootstrap gui/$(id -u) $NOTCH_AGENT" >&2; SKIPPED=1; return 1
 }
 
 remove_notch() {

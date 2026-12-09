@@ -11,7 +11,6 @@
 import NotchCore
 import SwiftUI
 
-/// The island's outline hanging from the top edge: square shoulders curving in from the edge, round bottom corners.
 struct IslandShape: Shape {
     var radius: CGFloat
     var animatableData: CGFloat {
@@ -60,12 +59,9 @@ enum Motion {
 }
 
 enum Tint {
-    /// Amber while it waits on the person.
     static let waiting = Color(red: 1.0, green: 0.78, blue: 0.28)
-    /// Green for a result to read.
     static let finished = Color(red: 0.36, green: 0.84, blue: 0.52)
     static let idle = Color.white.opacity(0.45)
-    /// Claude's orange while it works.
     static let claude = Color(red: 0.85, green: 0.47, blue: 0.34)
     static let codex = Color(red: 0.55, green: 0.60, blue: 1.0)
 
@@ -80,7 +76,6 @@ enum Tint {
         }
     }
 
-    /// Hues clear of the phases' orange, amber and green.
     static let palette: [Color] = [
         Color(red: 0.42, green: 0.64, blue: 1.0), Color(red: 0.72, green: 0.55, blue: 1.0),
         Color(red: 1.0, green: 0.50, blue: 0.74), Color(red: 0.27, green: 0.82, blue: 0.84),
@@ -96,7 +91,6 @@ enum Tint {
     }
 }
 
-/// A name in its colour, the same wherever it shows.
 struct Tag: View {
     let text: String
     var color: Color? = nil

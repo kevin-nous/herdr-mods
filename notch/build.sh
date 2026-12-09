@@ -1,7 +1,5 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Builds "Herdr Notch.app" (release) and signs it for this Mac only (ad hoc).
-#
 #   ./build.sh [<folder>]      the app goes in <folder> (default: .build/app); prints its path
 set -eu
 

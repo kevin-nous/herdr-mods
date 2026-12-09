@@ -5,7 +5,6 @@ import AppKit
 import Foundation
 
 enum Tools {
-    /// hc: $HERDR_NOTCH_HC, else ~/.local/bin/hc (where herdr-core installs it), else /usr/local/bin/hc.
     static var hc: String {
         if let p = ProcessInfo.processInfo.environment["HERDR_NOTCH_HC"], !p.isEmpty { return p }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -15,7 +14,6 @@ enum Tools {
         return "hc"
     }
 
-    /// herdr-app: $HERDR_NOTCH_HERDR_APP, else ~/.local/bin/herdr-app, else inside Herdr's own bundle.
     static var herdrApp: String {
         if let p = ProcessInfo.processInfo.environment["HERDR_NOTCH_HERDR_APP"], !p.isEmpty { return p }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -46,7 +44,6 @@ enum Tools {
         return p
     }
 
-    /// Runs a command to the end off the main thread; returns its exit code and output.
     static func run(_ path: String, _ args: [String], timeout: TimeInterval = 15) async -> (Int32, Data) {
         await withCheckedContinuation { done in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -66,12 +63,12 @@ enum Tools {
     }
 }
 
-/// One `hc events --json`, started again whenever it ends (PRD rule 1). Lines arrive on the main thread.
 final class Feed {
     private var process: Process?
     private var buffer = Data()
     private var stopped = false
     private var delay: TimeInterval = 1
+    private var generation = 0
     private let onLine: (String) -> Void
     private let onRestart: () -> Void
 
@@ -87,26 +84,38 @@ final class Feed {
 
     func stop() {
         stopped = true
+        generation += 1
         process?.terminate()
     }
 
     private func launch() {
+        generation += 1
+        let mine = generation
         let p = Tools.process(Tools.hc, ["events", "--json"])
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
+        // At end of file availableData keeps returning empty at once; without clearing it the handler spins.
         out.fileHandleForReading.readabilityHandler = { [weak self] h in
             let chunk = h.availableData
-            DispatchQueue.main.async { self?.take(chunk) }
+            if chunk.isEmpty { h.readabilityHandler = nil }
+            DispatchQueue.main.async {
+                guard let self, self.generation == mine else { return }
+                self.take(chunk)
+            }
         }
         p.terminationHandler = { [weak self] _ in
-            DispatchQueue.main.async { self?.ended() }
+            DispatchQueue.main.async {
+                guard let self, self.generation == mine else { return }
+                self.ended()
+            }
         }
         buffer = Data()
         do {
             try p.run()
             process = p
         } catch {
+            out.fileHandleForReading.readabilityHandler = nil
             ended()
         }
     }
@@ -137,7 +146,6 @@ final class Feed {
 enum Herdr {
     static let bundleID = "dev.herdr.app"
 
-    /// Shows a terminal in Herdr (PRD rule 14): its pane, or a peek for a sub-agent without one; then Herdr in front.
     static func open(_ address: String) async {
         let focus = "{\"terminal\":\"\(address)\"}"
         let (code, data) = await Tools.run(Tools.herdrApp, ["do", "pane.focus", focus])

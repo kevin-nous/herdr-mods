@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// `--shot <dir>`: the island's states drawn over a made-up top of screen, light and dark, for judging the look
-// without touching the real screen.
 
 import AppKit
 import NotchCore
@@ -44,7 +42,6 @@ enum Shots {
         }
     }
 
-    /// A top of screen: wallpaper, the menu bar, and the island over it.
     struct Scene: View {
         @ObservedObject var island: Island
         let geometry: Geometry

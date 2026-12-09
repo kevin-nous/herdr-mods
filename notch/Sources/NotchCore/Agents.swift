@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What the notch knows about agents: hc's terminals, kept current from `hc events --json`, sorted the way the
-// island lists them. Pure: no AppKit, no processes.
 
 import Foundation
 
-/// Whose move it is, in the order the island lists them (PRD rules 3 and 4).
 public enum Lane: Int, Comparable, CaseIterable, Sendable {
-    /// Blocked: a permission, question or login ask.
     case needsYou = 0
     case working = 1
-    /// Done on one of Kevin's own panes: it finished its turn and waits for his next message.
     case yourTurn = 2
-    /// Idle, or done on a worker (it reports to its parent, as the status marks treat it).
     case idle = 3
 
     public static func < (a: Lane, b: Lane) -> Bool { a.rawValue < b.rawValue }
@@ -26,18 +20,13 @@ public enum Lane: Int, Comparable, CaseIterable, Sendable {
     }
 }
 
-/// One agent as the island shows it.
 public struct Agent: Equatable, Identifiable, Sendable {
     /// hc's address: `t7` here, `mini/t7` on another machine.
     public var address: String
     public var id: String { address }
-    /// Pane name label, else the terminal's title, else the address.
     public var name: String
-    /// The other machine's name, or nil on this one.
     public var machine: String?
-    /// The `where` label ("Knowledge / kb-cleanup-p1").
     public var place: String?
-    /// The program's own status words (what it's doing, or what it asks).
     public var message: String
     /// The program's status state: working, blocked, done, idle or error.
     public var state: String
@@ -45,9 +34,7 @@ public struct Agent: Equatable, Identifiable, Sendable {
     public var kind: String?
     /// When the status last changed (ms since 1970).
     public var since: Double?
-    /// A terminal with no parent: one Kevin types in (coordinator, cosmonaut, workstream tab).
     public var isKevins: Bool
-    /// The program hc reports (`claude-code`).
     public var app: String
     public var lane: Lane
 
@@ -75,7 +62,6 @@ public struct Agent: Equatable, Identifiable, Sendable {
         }
     }
 
-    /// The island's order: lane, Kevin's own panes before workers, then the longest in that state first.
     public static func ordered(_ agents: [Agent]) -> [Agent] {
         agents.sorted { a, b in
             if a.lane != b.lane { return a.lane < b.lane }
@@ -87,18 +73,14 @@ public struct Agent: Equatable, Identifiable, Sendable {
     }
 }
 
-/// hc's terminals, kept from the feed's snapshot and the events after it.
 public struct Board: Sendable {
-    /// Each terminal's facts as hc last gave them (JSON objects), by address.
     private var terminals: [String: [String: JSONValue]] = [:]
-    /// The last event applied; events at or below it are old news after a fresh snapshot.
     public private(set) var seq: UInt64 = 0
     /// When the feed last said anything, a heartbeat included (ms since 1970).
     public private(set) var heardAt: Double?
 
     public init() {}
 
-    /// Feeds one line of `hc events --json`. Returns true when the agents may have changed.
     @discardableResult
     public mutating func apply(line: String, now: Double = Date().timeIntervalSince1970 * 1000) -> Bool {
         guard let data = line.data(using: .utf8),
@@ -129,7 +111,9 @@ public struct Board: Sendable {
         if case .object(let d)? = params["data"] { fields = d } else { fields = [:] }
         switch type {
         case "created":
-            terminals[address] = fields
+            var t = fields
+            t["address"] = .string(address)
+            terminals[address] = t
         case "removed":
             terminals[address] = nil
         case "finished":
@@ -147,7 +131,6 @@ public struct Board: Sendable {
             if fields["status"] != nil || fields["status_ms"] != nil {
                 for (k, v) in fields { t[k] = v }
             } else {
-                // The Status record itself.
                 t["status"] = .object(fields)
             }
             terminals[address] = t
@@ -160,7 +143,6 @@ public struct Board: Sendable {
         return true
     }
 
-    /// Live terminals whose program reports an agent status, in the island's order.
     public var agents: [Agent] {
         Agent.ordered(terminals.values.compactMap(Board.agent))
     }
@@ -194,11 +176,8 @@ public struct Board: Sendable {
 
 /// What a blocked agent asks, from hc's status words: Claude Code says "approve Bash: <command>" for a permission.
 public struct Ask: Equatable, Sendable {
-    /// "Needs permission", "Asks a question", "Needs a login", "Needs you".
     public var label: String
-    /// The tool a permission is for ("Bash"), when it said.
     public var tool: String?
-    /// The command, or the question, without the "approve Tool:" prefix.
     public var body: String
 
     public init(kind: String?, message: String) {
@@ -219,11 +198,9 @@ public struct Ask: Equatable, Sendable {
         }
     }
 
-    /// One line: "Needs permission · Bash".
     public var short: String { tool.map { "\(label) · \($0)" } ?? label }
 }
 
-/// What the closed island says (PRD rule 6).
 public struct Summary: Equatable, Sendable {
     public var needsYou: Int
     public var working: Int
@@ -239,7 +216,6 @@ public struct Summary: Equatable, Sendable {
     }
 }
 
-/// "4m", "2h", "3d": how long an agent has been in its state.
 public func age(since ms: Double?, now: Double = Date().timeIntervalSince1970 * 1000) -> String {
     guard let ms else { return "" }
     let s = max(0, (now - ms) / 1000)
@@ -249,7 +225,6 @@ public func age(since ms: Double?, now: Double = Date().timeIntervalSince1970 * 
     return "\(Int(s / 86400))d"
 }
 
-/// A machine hc has added, from `hc machine ls --json` (PRD rule 1: an unreachable one gets a quiet line).
 public struct Machine: Equatable, Sendable {
     public var name: String
     public var reachable: Bool
@@ -266,12 +241,11 @@ public struct Machine: Equatable, Sendable {
             guard case .object(let m) = v, case .string(let name)? = m["name"] else { return nil }
             var state = ""
             if case .string(let s)? = m["state"] { state = s }
-            return Machine(name: name, reachable: state == "connected")
+            return Machine(name: name, reachable: state != "unreachable")
         }
     }
 }
 
-/// Any JSON value, so the board keeps facts it does not name.
 public enum JSONValue: Codable, Equatable, Sendable {
     case null
     case bool(Bool)

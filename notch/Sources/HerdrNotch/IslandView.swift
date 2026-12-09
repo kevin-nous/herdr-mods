@@ -4,9 +4,7 @@
 import NotchCore
 import SwiftUI
 
-/// The screen's notch, or the one the island draws where there is none (rule 16).
 struct Geometry: Equatable {
-    /// The camera cutout's size, or a made-up one under the top edge.
     var notch: CGSize
     var hasNotch: Bool
 
@@ -16,7 +14,6 @@ struct Geometry: Equatable {
     static let peekWidth: CGFloat = 440
     static let peekRow: CGFloat = 34
 
-    /// The open island fits its rows, up to its largest.
     func openHeight(_ agents: [Agent]) -> CGFloat {
         var h = notch.height + 14
         var lane: Lane?
@@ -31,7 +28,6 @@ struct Geometry: Equatable {
     var closed: CGSize { CGSize(width: notch.width + Geometry.wing * 2, height: notch.height) }
     var peek: CGSize { CGSize(width: max(Geometry.peekWidth, closed.width), height: notch.height + Geometry.peekRow) }
 
-    /// The window holds the island at its largest; only the island inside it takes the mouse.
     static let window = CGSize(width: openWidth + 40, height: openMaxHeight + 30)
 
     static func of(_ screen: NSScreen) -> Geometry {
@@ -92,7 +88,6 @@ struct IslandView: View {
     }
 }
 
-/// The closed island: a mark left of the notch, a count right of it (rule 6).
 struct ClosedRow: View {
     let summary: Summary
     let notch: CGSize
@@ -127,7 +122,6 @@ struct ClosedRow: View {
     }
 }
 
-/// "!" on an amber square, as the status marks draw needs-you inside Herdr.
 struct NeedsYouMark: View {
     var size: CGFloat = 14
 
@@ -140,7 +134,6 @@ struct NeedsYouMark: View {
     }
 }
 
-/// A new ask in one line under the notch (rule 7).
 struct PeekLine: View {
     let agent: Agent
 
@@ -172,7 +165,6 @@ enum Rows {
         return rowHeight + CGFloat(lines) * 15 + (a.kind == "permission" ? 98 : 78)
     }
 
-    /// What it asks, in a few words: "Needs permission · Bash: ls" (the peek line).
     static func ask(_ a: Agent) -> String {
         let ask = Ask(kind: a.kind, message: a.message)
         return ask.body.isEmpty ? ask.short : "\(ask.short): \(ask.body)"
@@ -188,7 +180,6 @@ enum Rows {
     }
 }
 
-/// The open island: every agent, needs-you first (rules 4, 5, 8, 9).
 struct OpenList: View {
     @ObservedObject var island: Island
     let notch: CGSize
@@ -231,7 +222,8 @@ struct OpenList: View {
                     .frame(maxWidth: .infinity, minHeight: 50)
             }
             ForEach(Lane.allCases, id: \.self) { lane in
-                let rows = island.agents.filter { $0.lane == lane }
+                let inLane = island.agents.filter { $0.lane == lane }
+                let rows = inLane.filter { $0.address == island.onTop } + inLane.filter { $0.address != island.onTop }
                 if !rows.isEmpty {
                     Text(lane.title.uppercased())
                         .font(.system(size: 10, weight: .semibold))
@@ -262,8 +254,6 @@ struct OpenList: View {
     }
 }
 
-/// One agent: its mark, name, machine, where it lives, what it's doing and for how long (rule 5). A needs-you
-/// agent is a card with its whole ask and Open (rule 9; its own buttons come with answering).
 struct AgentRow: View {
     let agent: Agent
     let now: Date
@@ -334,7 +324,6 @@ struct AgentRow: View {
     }
 }
 
-/// The state as a shape and a colour, never a colour alone.
 struct Badge: View {
     let agent: Agent
     var size: CGFloat = 26
@@ -371,7 +360,6 @@ extension EnvironmentValues {
     }
 }
 
-/// The whole ask: the tool, then the command in full, or the question (rule 9).
 struct AskBox: View {
     let ask: Ask
 

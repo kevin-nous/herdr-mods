@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The app: one borderless panel at the top centre of the menu-bar screen, taking the mouse only over the island.
 //
 //   HerdrNotch                      the notch, fed by hc
 //   HerdrNotch --fixture <file>     fed by a file of `hc events --json` lines instead (for trying it out)
@@ -24,7 +23,6 @@ final class NotchPanel: NSPanel {
         hidesOnDeactivate = false
     }
 
-    // Keys reach it (Esc) once clicked, without bringing the app forward.
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
@@ -56,7 +54,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { self?.place() }
         }
         watchMouse()
-        // Show or hide with Herdr in front (rule 15).
         island.$herdrInFront.receive(on: RunLoop.main).sink { [weak self] inFront in
             self?.setVisible(!inFront)
         }.store(in: &bag)
@@ -69,7 +66,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return args[i + 1]
     }
 
-    /// The menu-bar screen's top centre (rule 16).
     private func place() {
         guard let screen = NSScreen.screens.first else { return }
         geometry = Geometry.of(screen)
@@ -95,11 +91,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if visible {
             panel.orderFrontRegardless()
         } else {
+            hoverOpen?.cancel()
+            hoverOpen = nil
+            leaveClose?.cancel()
+            leaveClose = nil
+            panel.ignoresMouseEvents = true
             panel.orderOut(nil)
         }
     }
 
-    /// The island's rectangle on screen right now, with `margin` around it.
     private func islandRect(margin: CGFloat = 0) -> NSRect {
         let size: CGSize
         switch island.mode {
@@ -113,7 +113,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                       width: size.width + margin * 2, height: size.height + margin)
     }
 
-    /// Hover opens after a moment; leaving the open island closes it; a click outside or Esc closes it (rule 8).
     private func watchMouse() {
         let moved: (NSEvent?) -> Void = { [weak self] _ in
             MainActor.assumeIsolated { self?.mouseMoved() }

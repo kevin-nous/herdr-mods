@@ -4,7 +4,6 @@ import XCTest
 @testable import NotchCore
 
 final class AgentsTests: XCTestCase {
-    /// A terminal as hc gives it, cut to the fields the board reads.
     func terminal(_ address: String, state: String?, parent: String? = nil, kind: String? = nil, msg: String = "",
                   ms: Double = 1000, name: String? = nil, title: String = "a title", where place: String? = nil,
                   live: String = "live", app: String = "claude-code") -> String {
@@ -36,13 +35,13 @@ final class AgentsTests: XCTestCase {
     func testSnapshotKeepsOnlyLiveAgentsInIslandOrder() {
         var board = Board()
         board.apply(line: snapshot([
-            terminal("t1", state: "done", ms: 100),                       // Kevin's, your turn
-            terminal("t2", state: "done", parent: "t1", ms: 50),          // a worker's done: idle
+            terminal("t1", state: "done", ms: 100),
+            terminal("t2", state: "done", parent: "t1", ms: 50),
             terminal("t3", state: "working", ms: 300),
             terminal("t4", state: "blocked", parent: "t1", kind: "permission", msg: "approve Bash: ls", ms: 200),
             terminal("t5", state: "blocked", kind: "question", msg: "Which one?", ms: 400),
-            terminal("t6", state: nil),                                     // a shell: no status
-            terminal("t7", state: "working", live: "finished"),             // finished terminal
+            terminal("t6", state: nil),
+            terminal("t7", state: "working", live: "finished"),
             terminal("mini/t8", state: "idle", ms: 10),
         ]))
         let agents = board.agents
@@ -80,27 +79,32 @@ final class AgentsTests: XCTestCase {
     func testEventsUpdateTheBoard() {
         var board = Board()
         board.apply(line: snapshot([terminal("t1", state: "working", ms: 100)], seq: 10))
-        // A status change, as the Status record with its time beside it.
         board.apply(line: event("status", "t1", seq: 11,
                                 data: "{\"status\":{\"app\":\"claude-code\",\"state\":\"blocked\",\"kind\":\"permission\",\"msg\":\"approve Bash: rm x\"},\"status_ms\":500}"))
         XCTAssertEqual(board.agents.first?.lane, .needsYou)
         XCTAssertEqual(board.agents.first?.since, 500)
-        // The bare Status record works too.
         board.apply(line: event("status", "t1", seq: 12, data: "{\"app\":\"claude-code\",\"state\":\"working\",\"msg\":\"Reading\"}"))
         XCTAssertEqual(board.agents.first?.lane, .working)
         XCTAssertEqual(board.agents.first?.message, "Reading")
-        // Labels.
         board.apply(line: event("labels", "t1", seq: 13, data: "{\"labels\":{\"pane.name\":\"Renamed\"}}"))
         XCTAssertEqual(board.agents.first?.name, "Renamed")
-        // An old event after a newer one is ignored.
         board.apply(line: event("labels", "t1", seq: 12, data: "{\"labels\":{\"pane.name\":\"Stale\"}}"))
         XCTAssertEqual(board.agents.first?.name, "Renamed")
-        // Finished, then removed.
         board.apply(line: event("finished", "t1", seq: 14, data: "{\"exit_code\":0,\"finished_ms\":900,\"reason\":\"exited\"}"))
         XCTAssertTrue(board.agents.isEmpty)
         board.apply(line: event("created", "t2", seq: 15, data: terminal("t2", state: "idle")))
         XCTAssertEqual(board.agents.map(\.address), ["t2"])
         board.apply(line: event("removed", "t2", seq: 16, data: "{}"))
+        XCTAssertTrue(board.agents.isEmpty)
+    }
+
+    func testCreatedWithoutAddressAndLost() {
+        var board = Board()
+        board.apply(line: snapshot([], seq: 1))
+        board.apply(line: event("created", "mini/t9", seq: 2,
+                                data: "{\"state\":\"live\",\"status\":{\"app\":\"claude-code\",\"state\":\"working\"}}"))
+        XCTAssertEqual(board.agents.map(\.address), ["mini/t9"])
+        board.apply(line: event("lost", "mini/t9", seq: 3, data: "{}"))
         XCTAssertTrue(board.agents.isEmpty)
     }
 
@@ -122,9 +126,10 @@ final class AgentsTests: XCTestCase {
     }
 
     func testMachines() {
-        let json = "{\"machines\":[{\"name\":\"mini\",\"state\":\"connected\"},{\"name\":\"thinkpad\",\"state\":\"unreachable\",\"why\":\"x\"}]}"
+        let json = "{\"machines\":[{\"name\":\"mini\",\"state\":\"connected\"},{\"name\":\"thinkpad\",\"state\":\"unreachable\",\"why\":\"x\"},{\"name\":\"box\",\"state\":\"connecting\"}]}"
         XCTAssertEqual(Machine.list(from: Data(json.utf8)),
-                       [Machine(name: "mini", reachable: true), Machine(name: "thinkpad", reachable: false)])
+                       [Machine(name: "mini", reachable: true), Machine(name: "thinkpad", reachable: false),
+                        Machine(name: "box", reachable: true)])
     }
 
     func testAsk() {

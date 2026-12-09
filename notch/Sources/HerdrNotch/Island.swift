@@ -7,7 +7,6 @@ import SwiftUI
 
 enum Mode: Equatable {
     case closed
-    /// A new ask, shown for a few seconds (rule 7).
     case peek(String)
     case open
 }
@@ -18,21 +17,17 @@ final class Island: ObservableObject {
     @Published private(set) var summary = Summary(needsYou: 0, working: 0)
     @Published private(set) var mode: Mode = .closed
     @Published private(set) var herdrInFront = false
-    /// Machines hc has added but cannot reach.
     @Published private(set) var lostMachines: [String] = []
-    /// When the feed last said anything; nil before it has.
     @Published private(set) var heardAt: Date?
-    @Published private(set) var feedRestarts = 0
-    /// Ticks once a minute so ages move.
+    @Published private(set) var feedDown = false
+    @Published private(set) var onTop: String?
     @Published private(set) var clock = Date()
 
     private var board = Board()
     private var feed: Feed?
-    /// Each ask seen so far (address and when it began), so only a new one peeks.
     private var seenAsks: Set<String> = []
     private var seeded = false
     private var peekEnds: DispatchWorkItem?
-    /// For a test run: a fixed board instead of hc's.
     private let fixture: [String]?
 
     init(fixture: [String]? = nil) {
@@ -44,7 +39,7 @@ final class Island: ObservableObject {
             for line in fixture { take(line) }
         } else {
             feed = Feed(onLine: { [weak self] in self?.take($0) },
-                        onRestart: { [weak self] in self?.feedRestarts += 1; log("hc events ended; starting it again") })
+                        onRestart: { [weak self] in self?.feedDown = true; log("hc events ended; starting it again") })
             feed?.start()
             Task { await self.pollMachines() }
         }
@@ -60,7 +55,6 @@ final class Island: ObservableObject {
     }
 
     private func frontChanged(_ app: NSRunningApplication?) {
-        // The notch's own window never comes to the front as an app; ignore it.
         if app?.bundleIdentifier == Bundle.main.bundleIdentifier { return }
         herdrInFront = app?.bundleIdentifier == Herdr.bundleID
         if herdrInFront { setMode(.closed) }
@@ -68,6 +62,7 @@ final class Island: ObservableObject {
 
     private func take(_ line: String) {
         let changed = board.apply(line: line)
+        if board.heardAt != nil { feedDown = false }
         if let ms = board.heardAt { heardAt = Date(timeIntervalSince1970: ms / 1000) }
         guard changed else { return }
         let next = board.agents
@@ -115,7 +110,10 @@ final class Island: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: end)
     }
 
-    func open() { setMode(.open) }
+    func open() {
+        if case .peek(let address) = mode { onTop = address } else { onTop = nil }
+        setMode(.open)
+    }
     func close() { setMode(.closed) }
 
     private func setMode(_ m: Mode) {
@@ -129,15 +127,14 @@ final class Island: ObservableObject {
         withAnimation(growing ? Motion.grow : Motion.shrink) { mode = m }
     }
 
-    /// The feed has been quiet past two heartbeats (hc beats every 15 s).
+    // hc beats every 15 s.
     var feedQuiet: Bool {
         guard fixture == nil else { return false }
-        guard let heardAt else { return true }
+        guard let heardAt, !feedDown else { return true }
         return clock.timeIntervalSince(heardAt) > 45 && Date().timeIntervalSince(heardAt) > 45
     }
 }
 
-/// One line on stderr (Console.app shows it under the app too).
 func log(_ line: String) {
     let stamp = Date().formatted(date: .omitted, time: .standard)
     FileHandle.standardError.write(Data("\(stamp) \(line)\n".utf8))
