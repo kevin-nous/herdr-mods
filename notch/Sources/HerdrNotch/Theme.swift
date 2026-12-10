@@ -18,6 +18,7 @@ struct Palette: Equatable {
     var tags: [Color]
     var dark: Bool
     var term: TermColors? = nil
+    var fontSize: CGFloat = 14
 
     static let island = Palette(fill: .black, inkColor: .white, accent: Color(red: 0.42, green: 0.64, blue: 1.0),
                                 waiting: Tint.waiting, onWaiting: .black, working: Tint.claude, codex: Tint.codex,
@@ -136,6 +137,7 @@ final class Theme: ObservableObject {
 
     private var settingsStamp = ""
     private var chosen: String?
+    private var fontSize: CGFloat = 14
 
     private func load() {
         let settingsURL = home.appendingPathComponent("settings.json")
@@ -143,7 +145,9 @@ final class Theme: ObservableObject {
         let seen = "\(modified(settingsURL))|\(macIsDark)"
         if seen != settingsStamp {
             settingsStamp = seen
-            chosen = (try? Data(contentsOf: settingsURL)).flatMap { HerdrTheme.chosen(settings: $0, macIsDark: macIsDark) }
+            let data = try? Data(contentsOf: settingsURL)
+            chosen = data.flatMap { HerdrTheme.chosen(settings: $0, macIsDark: macIsDark) }
+            fontSize = CGFloat(data.map(HerdrTheme.terminalFontSize) ?? 14)
         }
         guard let name = chosen else {
             if stamp != "none" { log("look: Herdr's settings name no theme, so the black island") }
@@ -169,6 +173,8 @@ final class Theme: ObservableObject {
     }
 
     private func set(_ p: Palette, stamp: String) {
+        var p = p
+        p.fontSize = fontSize
         self.stamp = stamp
         if palette != p { palette = p }
     }

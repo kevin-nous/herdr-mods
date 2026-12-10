@@ -109,7 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func place() {
         guard let screen = NSScreen.screens.first else { return }
         geometry = Geometry.of(screen)
-        let size = Geometry.window
+        let size = geometry.window
         let frame = NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height,
                            width: size.width, height: size.height)
         let view = ThemedIsland(island: island, theme: theme, geometry: geometry) { address in
@@ -147,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .closed: size = geometry.closed(island.summary)
         case .peek: size = geometry.peek(island.summary)
         case .open where island.watching != nil:
-            size = Geometry.live
+            size = geometry.live
         case .open:
             size = CGSize(width: Geometry.openWidth, height: geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo,
                                                                              notices: island.recentNotices.count))
@@ -173,6 +173,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }) { monitors.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: [.keyDown], handler: { [weak self] e in
+            if MainActor.assumeIsolated({ self?.island.watching != nil }), e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+               let v = MainActor.assumeIsolated({ LiveTerminal.Coordinator.current }) {
+                switch e.charactersIgnoringModifiers {
+                case "v": v.paste(e); return nil
+                case "c": v.copy(e); return nil
+                default: break
+                }
+            }
             // Esc in a live terminal is the agent's (it stops Claude); the island closes on a click outside.
             if e.keyCode == 53, MainActor.assumeIsolated({ self?.island.watching == nil }) {
                 MainActor.assumeIsolated { self?.island.close(); self?.panel.ignoresMouseEvents = true }

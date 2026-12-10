@@ -6,6 +6,7 @@ import SwiftUI
 struct Geometry: Equatable {
     var notch: CGSize
     var hasNotch: Bool
+    var screen = CGSize(width: 1440, height: 900)
 
     static let wing: CGFloat = 36
     static let openWidth: CGFloat = 560
@@ -33,18 +34,18 @@ struct Geometry: Equatable {
         CGSize(width: max(Geometry.peekWidth, closed(s).width), height: notch.height + Geometry.peekRow)
     }
 
-    /// The open island while it shows a pane live: wide enough for about 95 columns at the terminal's font size.
-    static let live = CGSize(width: 860, height: 760)
-    static let window = CGSize(width: max(openWidth, live.width) + 40, height: max(openMaxHeight, live.height) + 30)
+    /// The open island while it shows a pane live, as big as the screen comfortably allows.
+    var live: CGSize { CGSize(width: min(1280, screen.width - 160), height: min(920, screen.height - 60)) }
+    var window: CGSize { CGSize(width: max(Geometry.openWidth, live.width) + 40, height: max(Geometry.openMaxHeight, live.height) + 30) }
 
     static func of(_ screen: NSScreen) -> Geometry {
         let top = screen.safeAreaInsets.top
         if top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
             let width = screen.frame.width - left.width - right.width
-            return Geometry(notch: CGSize(width: width.rounded(), height: top), hasNotch: true)
+            return Geometry(notch: CGSize(width: width.rounded(), height: top), hasNotch: true, screen: screen.frame.size)
         }
         let bar = max(24, screen.frame.maxY - screen.visibleFrame.maxY)
-        return Geometry(notch: CGSize(width: 190, height: bar), hasNotch: false)
+        return Geometry(notch: CGSize(width: 190, height: bar), hasNotch: false, screen: screen.frame.size)
     }
 }
 
@@ -72,7 +73,7 @@ struct IslandView: View {
         switch island.mode {
         case .closed: return geometry.closed(island.summary)
         case .peek: return geometry.peek(island.summary)
-        case .open where island.watching != nil: return Geometry.live
+        case .open where island.watching != nil: return geometry.live
         case .open: return CGSize(width: Geometry.openWidth, height: openHeight)
         }
     }
@@ -95,7 +96,7 @@ struct IslandView: View {
             .transition(.opacity)
         case .open:
             if let w = island.watching {
-                LivePanel(island: island, address: w, notch: geometry.notch, onOpen: onOpen)
+                LivePanel(island: island, address: w, notch: geometry.notch, width: geometry.live.width, onOpen: onOpen)
                     .transition(.identity)
             } else {
                 OpenList(island: island, notch: geometry.notch, onOpen: onOpen)

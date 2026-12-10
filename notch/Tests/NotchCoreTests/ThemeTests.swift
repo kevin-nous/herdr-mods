@@ -40,6 +40,12 @@ final class ThemeTests: XCTestCase {
         XCTAssertEqual(HerdrTheme.strength(0.4, dark: false), 0.61, accuracy: 0.001)
     }
 
+    func testTerminalFontSize() {
+        XCTAssertEqual(HerdrTheme.terminalFontSize(settings: Data(#"{"zoom":1.399999976158142}"#.utf8)), 19.6)
+        XCTAssertEqual(HerdrTheme.terminalFontSize(settings: Data("{}".utf8)), 14)
+        XCTAssertEqual(HerdrTheme.terminalFontSize(settings: Data("nonsense".utf8)), 14)
+    }
+
     func testDarkAndShortPalettes() throws {
         let ansi = (0..<16).map { String(format: "\"#%02x0000\"", $0 * 16) }.joined(separator: ",")
         let dark = try XCTUnwrap(HerdrTheme.parse(name: "d", data: Data("{\"background\":\"#101214\",\"ansi\":[\(ansi)]}".utf8)))

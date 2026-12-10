@@ -17,6 +17,7 @@ struct TermColors: Equatable {
 struct LiveTerminal: NSViewRepresentable {
     let address: String
     let colors: TermColors?
+    var fontSize: CGFloat = 14
     let onEnd: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onEnd: onEnd) }
@@ -24,7 +25,7 @@ struct LiveTerminal: NSViewRepresentable {
     func makeNSView(context: Context) -> LocalProcessTerminalView {
         let v = FocusedTerminalView(frame: CGRect(x: 0, y: 0, width: 480, height: 400))
         v.processDelegate = context.coordinator
-        v.font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+        v.font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
         v.optionAsMetaKey = true
         paint(v)
         let env = Tools.environment.merging(["TERM": "xterm-256color", "COLORTERM": "truecolor"]) { _, new in new }
@@ -38,6 +39,7 @@ struct LiveTerminal: NSViewRepresentable {
     func updateNSView(_ v: LocalProcessTerminalView, context: Context) {
         context.coordinator.onEnd = onEnd
         if context.coordinator.painted != colors { paint(v); context.coordinator.painted = colors }
+        if v.font.pointSize != fontSize { v.font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular) }
     }
 
     static func dismantleNSView(_ v: LocalProcessTerminalView, coordinator: Coordinator) {
@@ -62,6 +64,9 @@ struct LiveTerminal: NSViewRepresentable {
     final class Coordinator: NSObject, LocalProcessTerminalViewDelegate {
         /// Every attach still open, so leaving the live view detaches without waiting for SwiftUI to drop it.
         @MainActor static var live = NSHashTable<Coordinator>.weakObjects()
+
+        /// The terminal being watched, for copy and paste.
+        @MainActor static var current: LocalProcessTerminalView? { live.allObjects.compactMap(\.view).first }
 
         @MainActor static func detachAll() {
             for c in live.allObjects { c.detach() }
@@ -110,15 +115,18 @@ struct LivePanel: View {
     @ObservedObject var island: Island
     let address: String
     let notch: CGSize
+    let width: CGFloat
     let onOpen: (String) -> Void
 
     var body: some View {
-        let side = max(0, (Geometry.live.width - notch.width) / 2 - IslandShape.shoulderMax - 16)
+        let side = max(0, (width - notch.width) / 2 - IslandShape.shoulderMax - 16)
+        // Herdr's zoom, as the terminal's text has it.
+        let z = p.fontSize / 14
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 0) {
                 Button { island.watch(nil) } label: {
                     Label("All agents", systemImage: "chevron.left")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 12 * z, weight: .semibold))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(p.ink(0.85))
@@ -126,7 +134,7 @@ struct LivePanel: View {
                 Color.clear.frame(width: notch.width)
                 Button { island.watch(nil); onOpen(address) } label: {
                     Label("Open in Herdr", systemImage: "arrow.up.forward.app")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 11.5 * z, weight: .semibold))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(p.ink(0.75))
@@ -135,25 +143,25 @@ struct LivePanel: View {
             .frame(height: notch.height)
             if let a = island.agent(address) {
                 HStack(spacing: 8) {
-                    Badge(agent: a, size: 20)
-                    Text(a.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(p.ink).lineLimit(1)
-                    if let m = a.machine { Tag(text: m, color: p.ink(0.75), size: 10) }
-                    Text(Rows.line(a)).font(.system(size: 11)).foregroundStyle(p.lane(a)).lineLimit(1)
+                    Badge(agent: a, size: 20 * z)
+                    Text(a.name).font(.system(size: 13 * z, weight: .semibold)).foregroundStyle(p.ink).lineLimit(1)
+                    if let m = a.machine { Tag(text: m, color: p.ink(0.75), size: 10 * z) }
+                    Text(Rows.line(a)).font(.system(size: 11 * z)).foregroundStyle(p.lane(a)).lineLimit(1)
                     Spacer(minLength: 6)
                     HStack(spacing: 4) {
                         Text("ctrl \\")
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 10.5 * z, weight: .semibold, design: .monospaced))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(p.ink(0.5), lineWidth: 1))
                         Text("leaves")
                     }
-                    .font(.system(size: 11))
+                    .font(.system(size: 11 * z))
                     .foregroundStyle(p.ink(0.75))
                 }
                 .padding(.horizontal, 4)
             }
-            LiveTerminal(address: address, colors: p.term) { if island.watching == address { island.watch(nil) } }
+            LiveTerminal(address: address, colors: p.term, fontSize: p.fontSize) { if island.watching == address { island.watch(nil) } }
                 .id(address)
                 .padding(6)
                 .background(p.term.map { Color($0.background) } ?? .black, in: RoundedRectangle(cornerRadius: 10))
@@ -175,11 +183,11 @@ enum LiveCheck {
         theme.start()
         island.open()
         island.watch(address)
-        let window = NSPanel(contentRect: NSRect(origin: CGPoint(x: 200, y: 120), size: Geometry.window),
+        let geometry = Geometry(notch: CGSize(width: 190, height: 24), hasNotch: false)
+        let window = NSPanel(contentRect: NSRect(origin: CGPoint(x: 200, y: 120), size: geometry.window),
                              styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         window.backgroundColor = .clear
         window.isOpaque = false
-        let geometry = Geometry(notch: CGSize(width: 190, height: 24), hasNotch: false)
         let host = NSHostingView(rootView: ThemedIsland(island: island, theme: theme, geometry: geometry) { _ in })
         window.contentView = host
         window.orderFrontRegardless()
