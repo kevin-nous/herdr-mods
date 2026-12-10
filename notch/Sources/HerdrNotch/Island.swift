@@ -35,6 +35,7 @@ final class Island: ObservableObject {
     private var seeded = false
     private var peekEnds: DispatchWorkItem?
     private var readAt: [String: String] = [:]
+    private var promptFor: [String: String] = [:]
     /// The ask (address@since) and dialog each progress line belongs to.
     private var progressFor: [String: (String, Prompt?)] = [:]
     private var refresher: Task<Void, Never>?
@@ -103,8 +104,11 @@ final class Island: ObservableObject {
         }
         if case .peek(let address) = mode, agent(address)?.lane != .needsYou { setMode(.closed) }
         for a in asks { readPrompt(a) }
-        prompts = prompts.filter { k, _ in asks.contains { $0.address == k } }
-        if let r = replyingTo, agent(r)?.lane != .yourTurn, progress[r] != .sending { replyingTo = nil }
+        prompts = prompts.filter { k, _ in asks.contains { Self.key($0) == promptFor[k] } }
+        if let r = replyingTo, agent(r)?.lane != .yourTurn, progress[r] != .sending {
+            replyingTo = nil
+            typing = false
+        }
         for (address, p) in progress where p != .sending {
             if let a = agent(address), progressFor[address]?.0 == Self.key(a) { continue }
             progress[address] = nil
@@ -141,7 +145,10 @@ final class Island: ObservableObject {
                 readPrompt(now, force: true)
                 return
             }
-            if p != nil || prompts[a.address] == nil { prompts[a.address] = p }
+            if p != nil || promptFor[a.address] != key {
+                prompts[a.address] = p
+                promptFor[a.address] = key
+            }
             if progress[a.address] == .sent, p != progressFor[a.address]?.1 {
                 progress[a.address] = nil
                 progressFor[a.address] = nil
@@ -190,6 +197,12 @@ final class Island: ObservableObject {
 
     private func finish(_ a: Agent, _ outcome: Outcome) {
         log("answer \(a.address): \(outcome)")
+        guard progressFor[a.address]?.0 == Self.key(a) else { return }
+        if let now = agent(a.address), Self.key(now) != Self.key(a), outcome != .sent {
+            progress[a.address] = nil
+            progressFor[a.address] = nil
+            return
+        }
         switch outcome {
         case .sent:
             progress[a.address] = .sent

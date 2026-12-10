@@ -48,7 +48,7 @@ swift test                                              # the feed, the states a
 swift run HerdrNotch --fixture preview/agents.jsonl     # the island with made-up agents instead of hc's
 swift run HerdrNotch --answer t7 2                   # answer a real waiting pane as a click would: a choice's number,
                                                     # or text for the reply box (--pause waits 4 s after reading it)
-swift run HerdrNotch --fixture preview/agents.jsonl --shot ../shots/tmp   # closed, peek and open as PNGs, light and dark (shots/notch-*.png are crops of these)
+swift run HerdrNotch --fixture preview/agents.jsonl --shot ../shots/tmp   # closed, peek, open and answering as PNGs, light and dark (shots/notch-*.png are crops of these)
 ```
 
 ## Licence

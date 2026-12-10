@@ -9,7 +9,7 @@ struct Geometry: Equatable {
 
     static let wing: CGFloat = 36
     static let openWidth: CGFloat = 560
-    static let openMaxHeight: CGFloat = 560
+    static let openMaxHeight: CGFloat = 680
     static let peekWidth: CGFloat = 480
     static let peekRow: CGFloat = 58
 
@@ -379,7 +379,7 @@ struct AgentRow: View {
         .onTapGesture {
             switch agent.lane {
             case .needsYou: break
-            case .yourTurn: island.replyingTo = island.replyingTo == agent.address ? nil : agent.address
+            case .yourTurn: island.replyingTo = agent.address
             default: onOpen(agent.address)
             }
         }
@@ -629,11 +629,11 @@ struct MessageBox: View {
         }
         .onAppear { focused = true }
         .onChange(of: focused) { _, f in island.typing = f }
+        .onChange(of: island.progress[agent.address]) { _, p in if p == .sent { text = "" } }
     }
 
     private func send() {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         island.message(agent, text)
-        text = ""
     }
 }

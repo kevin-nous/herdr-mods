@@ -39,6 +39,7 @@ final class PromptTests: XCTestCase {
          ctrl+g to edit in Vim · esc to cancel
         """
         XCTAssertEqual(Prompt.parse(screen: s)?.isPlan, true)
+        XCTAssertEqual(try Prompt.parse(screen: screen("permission"))?.isPlan, false)
     }
 
     func testQuestion() throws {
@@ -114,6 +115,14 @@ final class PromptTests: XCTestCase {
         XCTAssertNotEqual(Guard.check(shown: shown, since: 100, message: msg,
                                       now: PaneStatus(state: "blocked", message: msg, since: 102), screen: same), .go)
         XCTAssertNotEqual(Guard.check(shown: shown, since: 100, message: msg, now: nil, screen: same), .go)
+        let perm = try screen("permission")
+        let shownPerm = try XCTUnwrap(Prompt.parse(screen: perm))
+        let other = perm.replacingOccurrences(of: "zz-test-p/x && echo done", with: "zz-test-p/y && echo done")
+        let pmsg = "approve Bash: touch"
+        XCTAssertEqual(Guard.check(shown: shownPerm, since: 5, message: pmsg,
+                                   now: PaneStatus(state: "blocked", message: pmsg, since: 5), screen: perm), .go)
+        XCTAssertNotEqual(Guard.check(shown: shownPerm, since: 5, message: pmsg,
+                                      now: PaneStatus(state: "blocked", message: pmsg, since: 5), screen: other), .go)
         XCTAssertNotEqual(Guard.check(shown: shown, since: nil, message: msg,
                                       now: PaneStatus(state: "blocked", message: msg, since: nil), screen: same), .go)
         XCTAssertNotEqual(Guard.check(shown: shown, since: 100, message: msg, now: blocked, screen: nil), .go)

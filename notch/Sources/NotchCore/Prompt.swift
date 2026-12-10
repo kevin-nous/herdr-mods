@@ -53,7 +53,8 @@ public struct Prompt: Equatable, Sendable {
         guard var prompt = numberedPrompt(region) ?? plainPrompt(region) else { return nil }
         prompt.typing = lines[footer].lowercased().contains("edit in vim")
         if start >= 2, isDashed(lines[start - 1]),
-           let open = lines[..<(start - 1)].lastIndex(where: isDashed) {
+           let open = lines[..<(start - 1)].lastIndex(where: isDashed), start - 1 - open <= 40,
+           !lines[(open + 1)..<(start - 1)].contains(where: isRule) {
             let boxed = lines[(open + 1)..<(start - 1)].map { $0.trimmingCharacters(in: .whitespaces) }
             let text = boxed.drop { $0.isEmpty }.reversed().drop { $0.isEmpty }.reversed().joined(separator: "\n")
             if !text.isEmpty { prompt.body = text }

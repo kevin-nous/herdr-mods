@@ -48,7 +48,14 @@ enum Answer {
         return code == 0
     }
 
+    private static func refusal(_ agent: Agent, _ shown: Prompt) -> Outcome? {
+        if agent.kind == "auth" || shown.isPlan { return .failed("this one is answered in Herdr") }
+        if shown.typing { return .changed("someone is typing an answer in it") }
+        return nil
+    }
+
     static func choose(_ agent: Agent, shown: Prompt, index: Int) async -> Outcome {
+        if let no = refusal(agent, shown) { return no }
         guard let keys = shown.keys(for: index) else { return .failed("that choice can't be pressed from here") }
         if case .changed(let why) = await check(agent, shown) { return .changed(why) }
         log("answer \(agent.address): \(shown.choices[index].label) (\(keys.joined(separator: " ")))")
@@ -59,6 +66,7 @@ enum Answer {
     static func reply(_ agent: Agent, shown: Prompt, text: String) async -> Outcome {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return .failed("nothing to send") }
+        if let no = refusal(agent, shown) { return no }
         if case .changed(let why) = await check(agent, shown) { return .changed(why) }
         if let own = shown.typeOwn, let keys = shown.keys(for: own) {
             log("answer \(agent.address): typed reply")
@@ -87,6 +95,11 @@ enum Answer {
             if let s = await status(agent.address), s.state == "idle" || s.state == "done" { after = s; break }
         }
         guard let after else { return .failed("it's still asking: open it to see") }
+        let (code, data) = await Tools.run(Tools.hc, ["read", agent.address, "--json"])
+        // Claude Code's own words when Esc refuses a tool; without them the Esc may have landed after another answer.
+        guard code == 0, let screen = PaneStatus.screen(data), screen.contains("What should Claude do instead?") else {
+            return .changed("it was answered before the no went in")
+        }
         return await send(agent.address, text, idle: after.state == "idle")
             ? .sent : .failed("it said no, but the reply didn't go in: open it to see")
     }
