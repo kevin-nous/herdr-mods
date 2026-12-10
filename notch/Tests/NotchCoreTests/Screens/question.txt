@@ -1,0 +1,120 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   ~/sunsave-scratch/inbox-study · /rc
+
+
+❯ Use the AskUserQuestion tool to ask me which colour I prefer, with options Red, Green and Blue. Then reply with my answer and stop.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Colour
+
+  Which colour do you prefer?
+  ❯ 1. Red
+       Red as your colour.
+    2. Green
+       Green as your colour.
+    3. Blue
+       Blue as your colour.
+    4. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

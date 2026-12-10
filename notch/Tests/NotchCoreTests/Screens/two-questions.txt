@@ -1,0 +1,120 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   ~/sunsave-scratch/inbox-study · /rc
+
+
+❯ Call AskUserQuestion once with two questions: 'Which colour do you prefer?' (header Colour; options Red, Green, Blue) and 'Which size?' (header Size; options Small, Large). Then reply with my
+  answers and stop.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colour   Size   Submit
+
+  Which colour do you prefer?
+  ❯ 1. Red
+       Red
+    2. Green
+       Green
+    3. Blue
+       Blue
+    4. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

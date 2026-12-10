@@ -17,7 +17,7 @@ Two packs that used to live here have their own repos now:
 |---|---|
 | [status-marks](status-marks/README.md) | Every agent's tab, row in the Agents list and pane header starts with its state: a spinner while working, a ! when it needs you, a check when done, a ring when idle. The Agents list groups by whose turn it is. |
 | [ft-salmon](ft-salmon/README.md) | A warm, pink-newsprint light theme, with a terminal palette in the same tones. |
-| [notch](notch/README.md) | A Mac app, not a mod: your agents in the notch while you're in another app, the ones asking for you first. GPL-3.0. |
+| [notch](notch/README.md) | A Mac app, not a mod: your agents in the notch while you're in another app, the ones asking for you first, answered right there. GPL-3.0. |
 
 ## Install
 
