@@ -26,6 +26,7 @@ final class Island: ObservableObject {
     @Published private(set) var progress: [String: Progress] = [:]
     @Published var typing = false
     @Published var replyingTo: String?
+    @Published private(set) var notice: String?
 
     var holding: Bool { typing || progress.values.contains(.sending) }
 
@@ -201,6 +202,7 @@ final class Island: ObservableObject {
         if let now = agent(a.address), Self.key(now) != Self.key(a) {
             progress[a.address] = nil
             progressFor[a.address] = nil
+            if case .failed(let why) = outcome { notice = "\(a.name): \(why)." }
             return
         }
         switch outcome {
@@ -257,6 +259,7 @@ final class Island: ObservableObject {
         refreshWhileOpen()
     }
     func close() {
+        notice = nil
         typing = false
         replyingTo = nil
         setMode(.closed)

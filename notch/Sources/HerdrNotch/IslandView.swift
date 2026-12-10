@@ -13,8 +13,9 @@ struct Geometry: Equatable {
     static let peekWidth: CGFloat = 480
     static let peekRow: CGFloat = 58
 
-    func openHeight(_ agents: [Agent], _ prompts: [String: Prompt] = [:], replyingTo: String? = nil) -> CGFloat {
-        var h = notch.height + 14
+    func openHeight(_ agents: [Agent], _ prompts: [String: Prompt] = [:], replyingTo: String? = nil,
+                    notice: Bool = false) -> CGFloat {
+        var h = notch.height + 14 + (notice ? 44 : 0)
         var lane: Lane?
         for a in agents {
             if a.lane != lane { h += 24; lane = a.lane }
@@ -72,7 +73,9 @@ struct IslandView: View {
         }
     }
 
-    var openHeight: CGFloat { geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo) }
+    var openHeight: CGFloat {
+        geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo, notice: island.notice != nil)
+    }
 
     @ViewBuilder var content: some View {
         switch island.mode {
@@ -260,6 +263,15 @@ struct OpenList: View {
 
     var rows: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let notice = island.notice {
+                Text(notice)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Tint.waiting)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .background(Tint.waiting.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            }
             if island.agents.isEmpty {
                 Text("No agents running.")
                     .font(.system(size: 12))
@@ -338,10 +350,10 @@ struct AgentRow: View {
                             .font(.system(size: 11.5, weight: .semibold))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
-                            .background(Tint.waiting.opacity(hovered ? 0.28 : 0.18), in: Capsule())
+                            .background(.white.opacity(hovered ? 0.14 : 0.08), in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(Tint.waiting)
+                    .foregroundStyle(.white.opacity(0.75))
                 } else if agent.lane == .yourTurn {
                     Button { onOpen(agent.address) } label: {
                         Image(systemName: "chevron.right")
@@ -506,6 +518,8 @@ struct AskCard: View {
                         .help("Send")
                     }
                     .onChange(of: focused) { _, f in island.typing = f }
+                    .disabled(busy)
+                    .opacity(busy ? 0.5 : 1)
                 }
             } else {
                 Text(agent.kind == "auth" ? "It needs a sign-in: open it to do that."

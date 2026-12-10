@@ -33,12 +33,16 @@ enum Answer {
         return code == 0
     }
 
-    /// How many times the bottom of the pane shows Claude Code's "What should Claude do instead?", which follows an Esc.
-    private static func refusals(_ address: String) async -> Int? {
+    private static func screen(_ address: String) async -> String? {
         let (code, data) = await Tools.run(Tools.hc, ["read", address, "--json"])
-        guard code == 0, let screen = PaneStatus.screen(data) else { return nil }
-        let tail = screen.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.suffix(15)
-        return tail.filter { $0.contains("What should Claude do instead?") }.count
+        return code == 0 ? PaneStatus.screen(data) : nil
+    }
+
+    /// Claude Code's line after an Esc: how many the screen holds, and whether the newest sits at the bottom.
+    private static func refusals(_ screen: String) -> (count: Int, atBottom: Bool) {
+        let lines = screen.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let isRefusal = { (l: String) in l.contains("What should Claude do instead?") }
+        return (lines.filter(isRefusal).count, lines.suffix(10).contains(where: isRefusal))
     }
 
     private static func tookIt(_ agent: Agent, _ shown: Prompt) async -> Bool {
@@ -96,7 +100,10 @@ enum Answer {
         }
         guard agent.kind == "permission", shown.numbered else { return .failed("this one can't take a typed reply") }
         log("answer \(agent.address): refused with a typed reply")
-        let before = await refusals(agent.address)
+        guard let now = await screen(agent.address), Prompt.parse(screen: now) == shown else {
+            return .changed("its question has moved on")
+        }
+        let before = refusals(now).count
         guard await press(agent.address, ["esc"]) else { return .failed("hc couldn't press the key") }
         var after: PaneStatus?
         for _ in 0..<12 {
@@ -106,10 +113,13 @@ enum Answer {
         guard let after else { return .failed("it's still asking: open it to see") }
         var refused = false
         for _ in 0..<8 {
-            if let n = await refusals(agent.address), let before, n > before { refused = true; break }
+            if let s = await screen(agent.address) {
+                let r = refusals(s)
+                if r.count > before, r.atBottom { refused = true; break }
+            }
             try? await Task.sleep(for: .milliseconds(250))
         }
-        guard refused else { return .changed("it was answered before the no went in") }
+        guard refused else { return .failed("Esc went in, but it didn't show the no, so the reply wasn't sent: open it to see") }
         return await send(agent.address, text, idle: after.state == "idle")
             ? .sent : .failed("it said no, but the reply didn't go in: open it to see")
     }
