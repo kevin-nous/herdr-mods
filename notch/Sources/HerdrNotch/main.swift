@@ -31,7 +31,8 @@ final class NotchPanel: NSPanel {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var island: Island!
     private let panel = NotchPanel()
-    private var host: NSHostingView<IslandView>?
+    private var host: NSHostingView<ThemedIsland>?
+    private let theme = Theme()
     private var geometry = Geometry(notch: CGSize(width: 190, height: 24), hasNotch: false)
     private var monitors: [Any] = []
     private var hoverOpen: DispatchWorkItem?
@@ -55,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         island = Island(fixture: fixture)
         island.start()
+        theme.start()
         place()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil,
                                                queue: .main) { [weak self] _ in
@@ -104,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let size = Geometry.window
         let frame = NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height,
                            width: size.width, height: size.height)
-        let view = IslandView(island: island, geometry: geometry) { address in
+        let view = ThemedIsland(island: island, theme: theme, geometry: geometry) { address in
             Task { await Herdr.open(address) }
         }
         if let host {

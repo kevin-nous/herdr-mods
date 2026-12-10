@@ -10,6 +10,6 @@ let package = Package(
         .target(name: "NotchCore", path: "Sources/NotchCore"),
         .executableTarget(name: "HerdrNotch", dependencies: ["NotchCore"], path: "Sources/HerdrNotch"),
         .testTarget(name: "NotchCoreTests", dependencies: ["NotchCore"], path: "Tests/NotchCoreTests",
-                    resources: [.copy("Screens")]),
+                    resources: [.copy("Screens"), .copy("Themes")]),
     ]
 )
