@@ -67,6 +67,13 @@ final class AgentsTests: XCTestCase {
         board.apply(line: snapshot([quiet], seq: 31))
         XCTAssertFalse(board.fillSince("mini/t2", 8000, version: before))
         XCTAssertTrue(board.fillSince("mini/t2", 8000, version: board.version("mini/t2")))
+        // Removed and made again at the same address between two snapshots: the old fetch is dropped.
+        board.apply(line: snapshot([quiet], seq: 40))
+        let old = board.version("mini/t2")
+        board.apply(line: event("removed", "mini/t2", seq: 41, data: "{}"))
+        board.apply(line: event("created", "mini/t2", seq: 42, data: quiet))
+        XCTAssertFalse(board.fillSince("mini/t2", 9000, version: old))
+        XCTAssertTrue(board.fillSince("mini/t2", 9000, version: board.version("mini/t2")))
     }
 
     func testSnapshotKeepsOnlyLiveAgentsInIslandOrder() {

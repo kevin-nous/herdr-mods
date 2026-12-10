@@ -219,7 +219,6 @@ final class Island: ObservableObject {
         }
     }
 
-    /// One more try after 10 s, at most six for one status, unless a try for a newer status has begun.
     private func again(_ address: String, _ status: String, _ why: String) async {
         log("no status time for \(address): \(why)")
         try? await Task.sleep(for: .seconds(10))
