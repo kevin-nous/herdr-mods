@@ -105,7 +105,6 @@ final class FocusedTerminalView: LocalProcessTerminalView {
     }
 }
 
-/// The open island showing one agent live, with a way back to the list and on to Herdr.
 struct LivePanel: View {
     @Environment(\.palette) private var p
     @ObservedObject var island: Island
