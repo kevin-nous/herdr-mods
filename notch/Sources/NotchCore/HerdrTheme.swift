@@ -18,6 +18,9 @@ public struct HerdrTheme: Equatable, Sendable {
 
         public var luminance: Double { 0.2126 * r + 0.7152 * g + 0.0722 * b }
 
+        /// Whether text on this colour should be white.
+        public var wantsWhiteText: Bool { luminance < 0.5 }
+
         public init(r: Double, g: Double, b: Double) {
             self.r = r
             self.g = g
@@ -34,6 +37,22 @@ public struct HerdrTheme: Equatable, Sendable {
     public let foreground: RGB?
 
     public var isDark: Bool { (colors["chrome"] ?? background)?.luminance ?? 0 < 0.5 }
+
+    /// A colour by Herdr's name, else the terminal colour at `ansi`, else one that suits the theme's brightness.
+    public func color(_ name: String, ansi index: Int?, light: String, dark: String) -> RGB {
+        if let c = colors[name] { return c }
+        if let i = index, i < ansi.count { return ansi[i] }
+        return RGB(hex: isDark ? dark : light)!
+    }
+
+    /// The terminal hues for project tags: on a light page, not the bright ones (too pale) nor red (the needs-you
+    /// colour in most themes).
+    public var tagHues: [RGB] {
+        (isDark ? [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14] : [2, 3, 4, 5, 6]).compactMap { $0 < ansi.count ? ansi[$0] : nil }
+    }
+
+    /// Text strength tuned for white on black, made stronger for dark ink on a light page; fills (under 0.2) stay.
+    public static func strength(_ s: Double, dark: Bool) -> Double { dark || s < 0.2 ? s : 0.35 + s * 0.65 }
 
     /// The theme Herdr shows: its appearance setting is "light", "dark" or "system" (the Mac's).
     public static func chosen(settings: Data, macIsDark: Bool) -> String? {

@@ -40,33 +40,25 @@ struct Palette: Equatable {
 
     init(_ t: HerdrTheme) {
         dark = t.isDark
-        // A colour the theme leaves out falls back to its terminal palette, then to one that suits its brightness.
-        let ansi = { (i: Int) -> HerdrTheme.RGB? in i < t.ansi.count ? t.ansi[i] : nil }
-        let rgb = { (name: String, i: Int?, light: HerdrTheme.RGB, dark: HerdrTheme.RGB) -> HerdrTheme.RGB in
-            t.colors[name] ?? i.flatMap(ansi) ?? (t.isDark ? dark : light)
-        }
         let ink = t.colors["foreground"] ?? t.foreground ?? HerdrTheme.RGB(hex: t.isDark ? "#ffffff" : "#1c1c1c")!
-        let blocked = rgb("blocked", 1, HerdrTheme.RGB(hex: "#a3123f")!, HerdrTheme.RGB(hex: "#ffc747")!)
+        let blocked = t.color("blocked", ansi: 1, light: "#a3123f", dark: "#ffc747")
         fill = Color(t.colors["chrome"] ?? t.background ?? HerdrTheme.RGB(hex: t.isDark ? "#000000" : "#f2f2f2")!)
         inkColor = Color(ink)
-        accent = Color(rgb("accent", 4, HerdrTheme.RGB(hex: "#0f5499")!, HerdrTheme.RGB(hex: "#6ba3ff")!))
+        accent = Color(t.color("accent", ansi: 4, light: "#0f5499", dark: "#6ba3ff"))
         waiting = Color(blocked)
-        onWaiting = blocked.luminance < 0.5 ? .white : .black
-        working = Color(rgb("working", 3, HerdrTheme.RGB(hex: "#7a4a15")!, HerdrTheme.RGB(hex: "#d97857")!))
+        onWaiting = blocked.wantsWhiteText ? .white : .black
+        working = Color(t.color("working", ansi: 3, light: "#7a4a15", dark: "#d97857"))
         codex = accent
-        finished = Color(rgb("done", 2, HerdrTheme.RGB(hex: "#0a5c64")!, HerdrTheme.RGB(hex: "#5cd685")!))
+        finished = Color(t.color("done", ansi: 2, light: "#0a5c64", dark: "#5cd685"))
         idle = Color(t.colors["idle"] ?? t.colors["dim"] ?? ink).opacity(t.colors["idle"] == nil ? 0.6 : 1)
-        // Bright terminal hues are only legible on a dark page.
-        let picks = t.isDark ? [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14] : [1, 2, 3, 4, 5, 6]
-        let hues = picks.compactMap(ansi).map(Color.init)
+        let hues = t.tagHues.map(Color.init)
         tags = hues.isEmpty ? Tint.palette : hues
     }
 
-    /// Text and strokes at a strength tuned on the black island; on a light page dark ink reads weaker, so it is
-    /// drawn stronger there. Fills (under 0.2) keep their strength.
-    func ink(_ strength: Double) -> Color {
-        inkColor.opacity(dark || strength < 0.2 ? strength : 0.35 + strength * 0.65)
-    }
+    func ink(_ strength: Double) -> Color { inkColor.opacity(HerdrTheme.strength(strength, dark: dark)) }
+
+    /// How faint a busy card's controls go.
+    var busy: Double { dark ? 0.5 : 0.7 }
 
     var ink: Color { inkColor }
 
@@ -164,8 +156,9 @@ final class Theme: ObservableObject {
             return
         }
         guard let theme = HerdrTheme.parse(name: name, data: data) else {
-            // Herdr may be part-way through writing it: keep the look until it reads whole.
-            log("look: Herdr's theme \(name) doesn't read yet; keeping the last look")
+            // Herdr may be part-way through writing it: keep the look, and read it again when it changes.
+            stamp = now
+            log("look: Herdr's theme \(name) doesn't read; keeping the last look")
             return
         }
         set(Palette(theme), stamp: now)

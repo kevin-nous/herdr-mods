@@ -465,8 +465,7 @@ struct AskBox: View {
                 .lineLimit(8)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(p.dark ? 8 : 2)
-                .background(p.dark ? p.ink(0.06) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                .padding(.vertical, 2)
         }
         .padding(.bottom, 4)
     }
@@ -529,7 +528,7 @@ struct AskCard: View {
                     }
                     .onChange(of: focused) { _, f in island.typing = f }
                     .disabled(busy)
-                    .opacity(busy ? 0.5 : 1)
+                    .opacity(busy ? p.busy : 1)
                 }
             } else {
                 Text(agent.kind == "auth" ? "It needs a sign-in: open it to do that."
@@ -587,7 +586,7 @@ struct ChoiceButton: View {
         }
         .buttonStyle(.plain)
         .disabled(busy)
-        .opacity(busy ? 0.5 : 1)
+        .opacity(busy ? p.busy : 1)
         .onHover { hovered = $0 }
     }
 }

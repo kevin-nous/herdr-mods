@@ -26,6 +26,20 @@ final class ThemeTests: XCTestCase {
         XCTAssertNil(HerdrTheme.parse(name: "x", data: Data("[]".utf8)))
     }
 
+    func testColourDecisions() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "ft-salmon", withExtension: "json", subdirectory: "Themes"))
+        let salmon = try XCTUnwrap(HerdrTheme.parse(name: "ft-salmon", data: Data(contentsOf: url)))
+        XCTAssertEqual(salmon.color("blocked", ansi: 1, light: "#000001", dark: "#000002"), HerdrTheme.RGB(hex: "#990f3d"))
+        XCTAssertEqual(salmon.color("nope", ansi: 4, light: "#000001", dark: "#000002"), salmon.ansi[4])
+        XCTAssertEqual(salmon.color("nope", ansi: nil, light: "#000001", dark: "#000002"), HerdrTheme.RGB(hex: "#000001"))
+        XCTAssertEqual(salmon.tagHues, Array(salmon.ansi[2...6]))
+        XCTAssertTrue(try XCTUnwrap(HerdrTheme.RGB(hex: "#990f3d")).wantsWhiteText)
+        XCTAssertFalse(try XCTUnwrap(HerdrTheme.RGB(hex: "#ffc747")).wantsWhiteText)
+        XCTAssertEqual(HerdrTheme.strength(0.45, dark: true), 0.45)
+        XCTAssertEqual(HerdrTheme.strength(0.07, dark: false), 0.07)
+        XCTAssertEqual(HerdrTheme.strength(0.4, dark: false), 0.61, accuracy: 0.001)
+    }
+
     func testDarkThemeAndHex() throws {
         let dark = try XCTUnwrap(HerdrTheme.parse(name: "d", data: Data("{\"colors\":{\"chrome\":\"#101214\"}}".utf8)))
         XCTAssertTrue(dark.isDark)
