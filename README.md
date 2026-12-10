@@ -17,6 +17,7 @@ Two packs that used to live here have their own repos now:
 |---|---|
 | [status-marks](status-marks/README.md) | Every agent's tab, row in the Agents list and pane header starts with its state: a spinner while working, a ! when it needs you, a check when done, a ring when idle. The Agents list groups by whose turn it is. |
 | [ft-salmon](ft-salmon/README.md) | A warm, pink-newsprint light theme, with a terminal palette in the same tones. |
+| [notch](notch/README.md) | A Mac app, not a mod: your agents in the notch while you're in another app, the ones asking for you first. GPL-3.0. |
 
 ## Install
 
@@ -24,6 +25,7 @@ Two packs that used to live here have their own repos now:
 git clone https://github.com/kevin-nous/herdr-mods && cd herdr-mods
 ./install.sh            # both packs; or name one: ./install.sh ft-salmon
 ./install.sh --use      # and switch to the status-marks layout and the ft-salmon light theme
+./install.sh notch      # the notch app (macOS, needs Swift)
 ```
 
 Herdr must have run once (so `~/.config/herdr-app` exists), and the script needs `python3`. It copies each mod into
@@ -47,4 +49,4 @@ node preview/shots.mjs      # both packs in a throwaway Herdr window, light and 
 it with made-up agents, runs `herdr-app check` on each mod, and saves the screenshots in `shots/`. On a Mac the window
 never comes to the front or takes the keyboard (`preview/quiet.m`). Tested with Herdr 0.1.20.
 
-MIT licence.
+MIT licence, except the notch, which is GPL-3.0 (it carries code from OpenBar).
