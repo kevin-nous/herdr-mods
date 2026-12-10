@@ -39,15 +39,21 @@ final class AgentsTests: XCTestCase {
         XCTAssertTrue(mini.contains("null"))
         board.apply(line: snapshot([mini]))
         XCTAssertNil(board.agents.first?.since)
-        XCTAssertTrue(board.fillSince("mini/t1", 5000))
+        let first = board.statusCount["mini/t1", default: 0]
+        XCTAssertTrue(board.fillSince("mini/t1", 5000, count: first))
         XCTAssertEqual(board.agents.first?.since, 5000)
-        XCTAssertFalse(board.fillSince("mini/t1", 6000))
-        XCTAssertFalse(board.fillSince("mini/gone", 6000))
-        // A later status change without a time clears the filled one, so it is fetched again.
-        board.apply(line: event("status", "mini/t1", seq: 11,
+        XCTAssertFalse(board.fillSince("mini/t1", 6000, count: first))
+        XCTAssertFalse(board.fillSince("mini/gone", 6000, count: 0))
+        // The same status again keeps its time.
+        let same = "{\"status\":{\"app\":\"claude-code\",\"kind\":\"permission\",\"msg\":\"approve Bash: ls\",\"state\":\"blocked\"}}"
+        board.apply(line: event("status", "mini/t1", seq: 11, data: same))
+        XCTAssertEqual(board.agents.first?.since, 5000)
+        // A change clears it; a time fetched before the change is not stored.
+        board.apply(line: event("status", "mini/t1", seq: 12,
                                 data: "{\"status\":{\"app\":\"claude-code\",\"state\":\"working\",\"msg\":\"x\"}}"))
         XCTAssertNil(board.agents.first?.since)
-        XCTAssertTrue(board.fillSince("mini/t1", 7000))
+        XCTAssertFalse(board.fillSince("mini/t1", 7000, count: first))
+        XCTAssertTrue(board.fillSince("mini/t1", 7000, count: board.statusCount["mini/t1", default: 0]))
     }
 
     func testSnapshotKeepsOnlyLiveAgentsInIslandOrder() {

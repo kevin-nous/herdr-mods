@@ -76,14 +76,17 @@ public struct Agent: Equatable, Identifiable, Sendable {
 public struct Board: Sendable {
     private var terminals: [String: [String: JSONValue]] = [:]
     public private(set) var seq: UInt64 = 0
+    /// How many status events each pane has had, so a time fetched for an older one is not stored on a newer one.
+    public private(set) var statusCount: [String: Int] = [:]
     /// When the feed last said anything, a heartbeat included (ms since 1970).
     public private(set) var heardAt: Double?
 
     public init() {}
 
     /// Sets a pane's status time when the feed left it out. False when the pane is gone or already has one.
-    public mutating func fillSince(_ address: String, _ ms: Double) -> Bool {
-        guard var t = terminals[address], t["status_ms"] == nil || t["status_ms"] == .null else { return false }
+    public mutating func fillSince(_ address: String, _ ms: Double, count: Int) -> Bool {
+        guard statusCount[address, default: 0] == count, var t = terminals[address],
+              t["status_ms"] == nil || t["status_ms"] == .null else { return false }
         t["status_ms"] = .number(ms)
         terminals[address] = t
         return true
@@ -98,6 +101,7 @@ public struct Board: Sendable {
         // The first line, and the fresh one after `missed`: { seq, terminals }.
         if case .array(let list)? = top["terminals"] {
             terminals = [:]
+            statusCount = statusCount.mapValues { $0 + 1 }
             for case .object(let t) in list {
                 if case .string(let address)? = t["address"] { terminals[address] = t }
             }
@@ -137,9 +141,13 @@ public struct Board: Sendable {
         case "status":
             var t = terminals[address] ?? ["address": .string(address)]
             if fields["status"] != nil || fields["status_ms"] != nil {
+                let before = t["status"]
                 for (k, v) in fields { t[k] = v }
-                // Another machine's status events carry no time (hc, 10 Dec 2026).
-                if fields["status"] != nil, fields["status_ms"] == nil { t["status_ms"] = .null }
+                // Another machine's status events carry no time (hc, 10 Dec 2026), and some repeat the last status.
+                if fields["status"] != nil, fields["status_ms"] == nil, fields["status"] != before {
+                    t["status_ms"] = .null
+                    statusCount[address, default: 0] += 1
+                }
             } else {
                 t["status"] = .object(fields)
             }
