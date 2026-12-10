@@ -76,16 +76,20 @@ public struct Agent: Equatable, Identifiable, Sendable {
 public struct Board: Sendable {
     private var terminals: [String: [String: JSONValue]] = [:]
     public private(set) var seq: UInt64 = 0
-    /// How many status events each pane has had, so a time fetched for an older one is not stored on a newer one.
-    public private(set) var statusCount: [String: Int] = [:]
+    private var statusCount: [String: Int] = [:]
+    private var snapshots = 0
+
+    /// Moves on with every status event for the pane and every fresh snapshot, so a time fetched before one of
+    /// them is not stored after it.
+    public func version(_ address: String) -> String { "\(snapshots).\(statusCount[address, default: 0])" }
     /// When the feed last said anything, a heartbeat included (ms since 1970).
     public private(set) var heardAt: Double?
 
     public init() {}
 
     /// Sets a pane's status time when the feed left it out. False when the pane is gone or already has one.
-    public mutating func fillSince(_ address: String, _ ms: Double, count: Int) -> Bool {
-        guard statusCount[address, default: 0] == count, var t = terminals[address],
+    public mutating func fillSince(_ address: String, _ ms: Double, version: String) -> Bool {
+        guard self.version(address) == version, var t = terminals[address],
               t["status_ms"] == nil || t["status_ms"] == .null else { return false }
         t["status_ms"] = .number(ms)
         terminals[address] = t
@@ -101,7 +105,7 @@ public struct Board: Sendable {
         // The first line, and the fresh one after `missed`: { seq, terminals }.
         if case .array(let list)? = top["terminals"] {
             terminals = [:]
-            statusCount = statusCount.mapValues { $0 + 1 }
+            snapshots += 1
             for case .object(let t) in list {
                 if case .string(let address)? = t["address"] { terminals[address] = t }
             }

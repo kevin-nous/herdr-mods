@@ -194,7 +194,7 @@ final class Island: ObservableObject {
             let status = "\(a.state)|\(a.message)"
             if let t = timing[a.address], t.status == status, Date().timeIntervalSince(t.at) < 10 { continue }
             timing[a.address] = (status, Date())
-            let count = board.statusCount[a.address, default: 0]
+            let version = board.version(a.address)
             Task {
                 guard let s = await Answer.status(a.address), let since = s.since else {
                     log("no status time for \(a.address) from hc get; trying again in 10 s")
@@ -204,8 +204,14 @@ final class Island: ObservableObject {
                     return
                 }
                 guard let now = agent(a.address), now.since == nil, s.state == now.state, s.message == now.message,
-                      board.fillSince(a.address, since, count: count)
-                else { return }
+                      board.fillSince(a.address, since, version: version)
+                else {
+                    // The pane moved on while hc answered: ask again for its new status, no sooner than 10 s.
+                    try? await Task.sleep(for: .seconds(10))
+                    timing[a.address] = nil
+                    fillTimes()
+                    return
+                }
                 seenAsks.remove(Self.key(now))
                 agents = board.agents
                 if let filled = agent(a.address) { seenAsks.insert(Self.key(filled)) }

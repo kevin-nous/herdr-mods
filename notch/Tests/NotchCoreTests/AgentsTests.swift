@@ -39,11 +39,11 @@ final class AgentsTests: XCTestCase {
         XCTAssertTrue(mini.contains("null"))
         board.apply(line: snapshot([mini]))
         XCTAssertNil(board.agents.first?.since)
-        let first = board.statusCount["mini/t1", default: 0]
-        XCTAssertTrue(board.fillSince("mini/t1", 5000, count: first))
+        let first = board.version("mini/t1")
+        XCTAssertTrue(board.fillSince("mini/t1", 5000, version: first))
         XCTAssertEqual(board.agents.first?.since, 5000)
-        XCTAssertFalse(board.fillSince("mini/t1", 6000, count: first))
-        XCTAssertFalse(board.fillSince("mini/gone", 6000, count: 0))
+        XCTAssertFalse(board.fillSince("mini/t1", 6000, version: first))
+        XCTAssertFalse(board.fillSince("mini/gone", 6000, version: board.version("mini/gone")))
         // The same status again keeps its time.
         let same = "{\"status\":{\"app\":\"claude-code\",\"kind\":\"permission\",\"msg\":\"approve Bash: ls\",\"state\":\"blocked\"}}"
         board.apply(line: event("status", "mini/t1", seq: 11, data: same))
@@ -52,8 +52,13 @@ final class AgentsTests: XCTestCase {
         board.apply(line: event("status", "mini/t1", seq: 12,
                                 data: "{\"status\":{\"app\":\"claude-code\",\"state\":\"working\",\"msg\":\"x\"}}"))
         XCTAssertNil(board.agents.first?.since)
-        XCTAssertFalse(board.fillSince("mini/t1", 7000, count: first))
-        XCTAssertTrue(board.fillSince("mini/t1", 7000, count: board.statusCount["mini/t1", default: 0]))
+        XCTAssertFalse(board.fillSince("mini/t1", 7000, version: first))
+        let second = board.version("mini/t1")
+        // A fresh snapshot after the fetch began also drops its time.
+        board.apply(line: snapshot([terminal("mini/t1", state: "working", msg: "x")
+            .replacingOccurrences(of: "\"status_ms\":1000", with: "\"status_ms\":null")], seq: 20))
+        XCTAssertFalse(board.fillSince("mini/t1", 7000, version: second))
+        XCTAssertTrue(board.fillSince("mini/t1", 7000, version: board.version("mini/t1")))
     }
 
     func testSnapshotKeepsOnlyLiveAgentsInIslandOrder() {
