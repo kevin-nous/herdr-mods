@@ -201,6 +201,23 @@ public struct PaneStatus: Equatable, Sendable {
     }
 }
 
+/// Claude Code writes "What should Claude do instead?" under a tool call that Esc refused.
+public enum Refusal {
+    private static func lines(_ screen: String) -> [String] {
+        screen.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    private static func isRefusal(_ line: String) -> Bool { line.contains("What should Claude do instead?") }
+
+    /// The dialog has gone, and a refusal line that wasn't on screen before sits just above the input box.
+    public static func took(before: String, after: String) -> Bool {
+        let now = lines(after)
+        return Prompt.parse(screen: after) == nil
+            && now.filter(isRefusal).count > lines(before).filter(isRefusal).count
+            && now.suffix(10).contains(where: isRefusal)
+    }
+}
+
 public enum Guard {
     public enum Verdict: Equatable { case go, changed(String) }
 

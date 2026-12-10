@@ -139,7 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .peek: size = geometry.peek(island.summary)
         case .open:
             size = CGSize(width: Geometry.openWidth, height: geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo,
-                                                                             notice: island.notice != nil))
+                                                                             notices: island.recentNotices.count))
         }
         let f = panel.frame
         return NSRect(x: f.midX - size.width / 2 - margin, y: f.maxY - size.height - margin,

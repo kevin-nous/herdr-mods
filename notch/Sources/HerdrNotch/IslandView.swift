@@ -14,8 +14,8 @@ struct Geometry: Equatable {
     static let peekRow: CGFloat = 58
 
     func openHeight(_ agents: [Agent], _ prompts: [String: Prompt] = [:], replyingTo: String? = nil,
-                    notice: Bool = false) -> CGFloat {
-        var h = notch.height + 14 + (notice ? 44 : 0)
+                    notices: Int = 0) -> CGFloat {
+        var h = notch.height + 14 + CGFloat(notices) * 58
         var lane: Lane?
         for a in agents {
             if a.lane != lane { h += 24; lane = a.lane }
@@ -74,7 +74,8 @@ struct IslandView: View {
     }
 
     var openHeight: CGFloat {
-        geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo, notice: island.notice != nil)
+        geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo,
+                            notices: island.recentNotices.count)
     }
 
     @ViewBuilder var content: some View {
@@ -263,12 +264,12 @@ struct OpenList: View {
 
     var rows: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let notice = island.notice {
-                Text(notice)
+            ForEach(island.recentNotices) { n in
+                Text("\(n.at.formatted(date: .omitted, time: .shortened))  \(n.text)")
                     .font(.system(size: 11.5))
                     .foregroundStyle(Tint.waiting)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                     .padding(.horizontal, 10)
                     .background(Tint.waiting.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             }

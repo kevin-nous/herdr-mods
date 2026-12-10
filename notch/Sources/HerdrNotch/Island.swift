@@ -26,7 +26,15 @@ final class Island: ObservableObject {
     @Published private(set) var progress: [String: Progress] = [:]
     @Published var typing = false
     @Published var replyingTo: String?
-    @Published private(set) var notice: String?
+    struct Notice: Identifiable, Equatable {
+        let id = UUID()
+        let at: Date
+        let text: String
+    }
+
+    @Published private(set) var notices: [Notice] = []
+    /// Notes from the last quarter of an hour.
+    var recentNotices: [Notice] { notices.filter { clock.timeIntervalSince($0.at) < 15 * 60 } }
 
     var holding: Bool { typing || progress.values.contains(.sending) }
 
@@ -185,24 +193,32 @@ final class Island: ObservableObject {
     func reply(_ a: Agent, _ text: String) {
         guard let shown = prompts[a.address], start(a, shown) else { return }
         Task {
-            finish(a, await Answer.reply(a, shown: shown, text: text))
+            finish(a, await Answer.reply(a, shown: shown, text: text), text: text)
         }
     }
 
     func message(_ a: Agent, _ text: String) {
         guard start(a, nil) else { return }
         Task {
-            finish(a, await Answer.message(a, text: text))
+            finish(a, await Answer.message(a, text: text), text: text)
         }
     }
 
-    private func finish(_ a: Agent, _ outcome: Outcome) {
+    private func finish(_ a: Agent, _ outcome: Outcome, text: String? = nil) {
         log("answer \(a.address): \(outcome)")
         guard progressFor[a.address]?.0 == Self.key(a) else { return }
-        if let now = agent(a.address), Self.key(now) != Self.key(a) {
+        if agent(a.address).map({ Self.key($0) != Self.key(a) }) ?? true {
             progress[a.address] = nil
             progressFor[a.address] = nil
-            if case .failed(let why) = outcome { notice = "\(a.name): \(why)." }
+            if case .failed(let why) = outcome {
+                var note = "\(a.name): \(why)."
+                if let text, !text.isEmpty {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                    note += " What you typed is on the clipboard."
+                }
+                notices = Array((notices + [Notice(at: Date(), text: note)]).suffix(3))
+            }
             return
         }
         switch outcome {
@@ -259,7 +275,7 @@ final class Island: ObservableObject {
         refreshWhileOpen()
     }
     func close() {
-        notice = nil
+        notices = []
         typing = false
         replyingTo = nil
         setMode(.closed)

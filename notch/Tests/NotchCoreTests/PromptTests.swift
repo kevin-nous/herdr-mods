@@ -28,6 +28,21 @@ final class PromptTests: XCTestCase {
         XCTAssertNil(try Prompt.parse(screen: screen("question"))?.body)
     }
 
+    func testRefusalSeen() throws {
+        let dialog = try screen("permission")
+        let idle = try screen("idle")
+        let refusal = "⏺ Bash(touch x)\n  ⎿  Interrupted · What should Claude do instead?\n"
+        let box = "\n" + idle.components(separatedBy: "\n").suffix(6).joined(separator: "\n")
+        let refused = "⏺ Earlier work\n" + refusal + box
+        XCTAssertTrue(Refusal.took(before: dialog, after: refused))
+        // An older refusal high on screen doesn't count; a new one at the bottom does.
+        let old = refusal + String(repeating: "⏺ more output\n", count: 20)
+        XCTAssertFalse(Refusal.took(before: old + dialog, after: old + box))
+        XCTAssertTrue(Refusal.took(before: old + dialog, after: old + refusal + box))
+        // Still showing the dialog: not refused yet.
+        XCTAssertFalse(Refusal.took(before: dialog, after: refusal + dialog))
+    }
+
     func testLongCommandIsNotOffered() throws {
         let perm = try screen("permission")
         let long = (1...45).map { "  line \($0)" }.joined(separator: "\n")
