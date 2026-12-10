@@ -24,7 +24,7 @@ struct LiveTerminal: NSViewRepresentable {
     func makeNSView(context: Context) -> LocalProcessTerminalView {
         let v = FocusedTerminalView(frame: CGRect(x: 0, y: 0, width: 480, height: 400))
         v.processDelegate = context.coordinator
-        v.font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
+        v.font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         v.optionAsMetaKey = true
         paint(v)
         let env = Tools.environment.merging(["TERM": "xterm-256color", "COLORTERM": "truecolor"]) { _, new in new }
@@ -113,7 +113,7 @@ struct LivePanel: View {
     let onOpen: (String) -> Void
 
     var body: some View {
-        let side = max(0, (Geometry.openWidth - notch.width) / 2 - IslandShape.shoulderMax - 16)
+        let side = max(0, (Geometry.live.width - notch.width) / 2 - IslandShape.shoulderMax - 16)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 0) {
                 Button { island.watch(nil) } label: {

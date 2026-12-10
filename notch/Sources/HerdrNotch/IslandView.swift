@@ -33,7 +33,9 @@ struct Geometry: Equatable {
         CGSize(width: max(Geometry.peekWidth, closed(s).width), height: notch.height + Geometry.peekRow)
     }
 
-    static let window = CGSize(width: openWidth + 40, height: openMaxHeight + 30)
+    /// The open island while it shows a pane live: wide enough for about 95 columns at the terminal's font size.
+    static let live = CGSize(width: 860, height: 760)
+    static let window = CGSize(width: max(openWidth, live.width) + 40, height: max(openMaxHeight, live.height) + 30)
 
     static func of(_ screen: NSScreen) -> Geometry {
         let top = screen.safeAreaInsets.top
@@ -70,12 +72,12 @@ struct IslandView: View {
         switch island.mode {
         case .closed: return geometry.closed(island.summary)
         case .peek: return geometry.peek(island.summary)
+        case .open where island.watching != nil: return Geometry.live
         case .open: return CGSize(width: Geometry.openWidth, height: openHeight)
         }
     }
 
     var openHeight: CGFloat {
-        if island.watching != nil { return Geometry.openMaxHeight }
         return geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo,
                             notices: island.recentNotices.count)
     }

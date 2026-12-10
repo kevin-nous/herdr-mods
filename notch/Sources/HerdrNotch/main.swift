@@ -147,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .closed: size = geometry.closed(island.summary)
         case .peek: size = geometry.peek(island.summary)
         case .open where island.watching != nil:
-            size = CGSize(width: Geometry.openWidth, height: Geometry.openMaxHeight)
+            size = Geometry.live
         case .open:
             size = CGSize(width: Geometry.openWidth, height: geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo,
                                                                              notices: island.recentNotices.count))
