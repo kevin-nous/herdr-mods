@@ -32,6 +32,19 @@ final class AgentsTests: XCTestCase {
         "{\"jsonrpc\":\"2.0\",\"method\":\"event\",\"params\":{\"data\":\(data),\"seq\":\(seq),\"terminal\":\"\(address)\",\"type\":\"\(type)\"}}"
     }
 
+    func testMissingStatusTimeIsFilledOnce() {
+        var board = Board()
+        let mini = terminal("mini/t1", state: "blocked", kind: "permission", msg: "approve Bash: ls")
+            .replacingOccurrences(of: "\"status_ms\":1000", with: "\"status_ms\":null")
+        XCTAssertTrue(mini.contains("null"))
+        board.apply(line: snapshot([mini]))
+        XCTAssertNil(board.agents.first?.since)
+        XCTAssertTrue(board.fillSince("mini/t1", 5000))
+        XCTAssertEqual(board.agents.first?.since, 5000)
+        XCTAssertFalse(board.fillSince("mini/t1", 6000))
+        XCTAssertFalse(board.fillSince("mini/gone", 6000))
+    }
+
     func testSnapshotKeepsOnlyLiveAgentsInIslandOrder() {
         var board = Board()
         board.apply(line: snapshot([

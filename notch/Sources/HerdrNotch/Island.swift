@@ -25,9 +25,7 @@ final class Island: ObservableObject {
     @Published private(set) var prompts: [String: Prompt] = [:]
     @Published private(set) var progress: [String: Progress] = [:]
     @Published var typing = false
-    @Published var replyingTo: String? {
-        didSet { if let r = replyingTo, let a = agent(r) { noteSince(a) } }
-    }
+    @Published var replyingTo: String?
     struct Notice: Identifiable, Equatable {
         let id = UUID()
         let at: Date
@@ -47,8 +45,7 @@ final class Island: ObservableObject {
     private var peekEnds: DispatchWorkItem?
     private var readAt: [String: String] = [:]
     private var promptFor: [String: String] = [:]
-    /// The status time hc get gave for a pane whose feed entry has none, with the message it went with.
-    private var sinceRead: [String: (since: Double, message: String)] = [:]
+    private var timing: Set<String> = []
     /// The ask (address@since) and dialog each progress line belongs to.
     private var progressFor: [String: (String, Prompt?)] = [:]
     private var refresher: Task<Void, Never>?
@@ -100,6 +97,7 @@ final class Island: ObservableObject {
         let fresh = asks.filter { !seenAsks.contains("\($0.address)@\($0.since ?? 0)") }
         seenAsks = keys
         agents = next
+        fillTimes()
         let was = summary
         let now = Summary(next)
         if Geometry.wing(now) != Geometry.wing(was) {
@@ -151,11 +149,6 @@ final class Island: ObservableObject {
         reading.insert(a.address)
         readAt[a.address] = key
         Task {
-            if a.since == nil, let s = await Answer.status(a.address), s.state == a.state, s.message == a.message,
-               let since = s.since {
-                sinceRead[a.address] = (since, a.message)
-                log("status time for \(a.address) from hc get")
-            }
             let p = await Answer.prompt(a.address)
             reading.remove(a.address)
             guard let now = agent(a.address), now.lane == .needsYou else { return }
@@ -192,44 +185,43 @@ final class Island: ObservableObject {
         return true
     }
 
-    private func noteSince(_ a: Agent) {
-        guard a.since == nil, fixture == nil else { return }
-        Task {
-            if let s = await Answer.status(a.address), s.state == a.state, s.message == a.message, let since = s.since {
-                sinceRead[a.address] = (since, a.message)
+    /// hc's first snapshot leaves out the status time of another machine's panes: ask hc get once for each.
+    private func fillTimes() {
+        guard fixture == nil else { return }
+        for a in agents where a.since == nil && !timing.contains(a.address) {
+            timing.insert(a.address)
+            Task {
+                guard let s = await Answer.status(a.address), let since = s.since,
+                      let now = agent(a.address), now.since == nil, s.state == now.state, s.message == now.message,
+                      board.fillSince(a.address, since)
+                else { return }
+                seenAsks.remove("\(a.address)@\(0.0)")
+                seenAsks.insert("\(a.address)@\(since)")
+                agents = board.agents
+                log("status time for \(a.address) from hc get")
+                if let filled = agent(a.address), filled.lane == .needsYou { readPrompt(filled) }
             }
         }
     }
 
-    /// The agent as the answer code checks it: with the status time read when its card was, if the feed had none.
-    private func checked(_ a: Agent) -> Agent {
-        guard a.since == nil, let r = sinceRead[a.address], r.message == a.message else { return a }
-        var b = a
-        b.since = r.since
-        return b
-    }
-
     func choose(_ a: Agent, _ index: Int) {
         guard let shown = prompts[a.address], start(a, shown) else { return }
-        let c = checked(a)
         Task {
-            finish(a, await Answer.choose(c, shown: shown, index: index))
+            finish(a, await Answer.choose(a, shown: shown, index: index))
         }
     }
 
     func reply(_ a: Agent, _ text: String) {
         guard let shown = prompts[a.address], start(a, shown) else { return }
-        let c = checked(a)
         Task {
-            finish(a, await Answer.reply(c, shown: shown, text: text), text: text)
+            finish(a, await Answer.reply(a, shown: shown, text: text), text: text)
         }
     }
 
     func message(_ a: Agent, _ text: String) {
         guard start(a, nil) else { return }
-        let c = checked(a)
         Task {
-            finish(a, await Answer.message(c, text: text), text: text)
+            finish(a, await Answer.message(a, text: text), text: text)
         }
     }
 

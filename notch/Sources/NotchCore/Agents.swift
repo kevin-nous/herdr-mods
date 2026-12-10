@@ -81,6 +81,14 @@ public struct Board: Sendable {
 
     public init() {}
 
+    /// Sets a pane's status time when the feed left it out. False when the pane is gone or already has one.
+    public mutating func fillSince(_ address: String, _ ms: Double) -> Bool {
+        guard var t = terminals[address], t["status_ms"] == nil || t["status_ms"] == .null else { return false }
+        t["status_ms"] = .number(ms)
+        terminals[address] = t
+        return true
+    }
+
     @discardableResult
     public mutating func apply(line: String, now: Double = Date().timeIntervalSince1970 * 1000) -> Bool {
         guard let data = line.data(using: .utf8),
