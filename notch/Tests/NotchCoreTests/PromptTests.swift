@@ -45,6 +45,14 @@ final class PromptTests: XCTestCase {
         XCTAssertFalse(Refusal.took(before: dialog, after: refusal + dialog))
     }
 
+    func testCommandGutterIsDropped() throws {
+        let perm = try screen("permission")
+        let gutter = perm.replacingOccurrences(of: " touch /tmp/scratch/zz-test-p/x && echo done",
+                                               with: " │ touch /tmp/scratch/zz-test-p/x && echo done")
+        XCTAssertNotEqual(gutter, perm)
+        XCTAssertEqual(Prompt.parse(screen: gutter)?.body, Prompt.parse(screen: perm)?.body)
+    }
+
     func testLongCommandIsNotOffered() throws {
         let perm = try screen("permission")
         let long = (1...45).map { "  line \($0)" }.joined(separator: "\n")
