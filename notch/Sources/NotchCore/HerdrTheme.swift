@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Herdr's own theme, read from its settings folder: settings.json picks a theme for light and for dark,
-// themes/<name>.json holds its colours.
+// Herdr's settings.json picks a theme for light and for dark; themes/<name>.json holds its colours.
 
 import Foundation
 
@@ -18,13 +17,18 @@ public struct HerdrTheme: Equatable, Sendable {
         }
 
         public var luminance: Double { 0.2126 * r + 0.7152 * g + 0.0722 * b }
+
+        public init(r: Double, g: Double, b: Double) {
+            self.r = r
+            self.g = g
+            self.b = b
+        }
     }
 
     public let name: String
     /// The app's colours by Herdr's names: canvas, chrome, surface, border, foreground, muted, accent,
     /// working, blocked, done, idle and the rest.
     public let colors: [String: RGB]
-    /// The terminal's 16 colours.
     public let ansi: [RGB]
     public let background: RGB?
     public let foreground: RGB?

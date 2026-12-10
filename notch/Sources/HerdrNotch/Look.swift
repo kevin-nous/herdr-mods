@@ -61,20 +61,8 @@ enum Motion {
 enum Tint {
     static let waiting = Color(red: 1.0, green: 0.78, blue: 0.28)
     static let finished = Color(red: 0.36, green: 0.84, blue: 0.52)
-    static let idle = Color.white.opacity(0.45)
     static let claude = Color(red: 0.85, green: 0.47, blue: 0.34)
     static let codex = Color(red: 0.55, green: 0.60, blue: 1.0)
-
-    static func working(_ app: String) -> Color { app.contains("codex") ? codex : claude }
-
-    static func lane(_ agent: Agent) -> Color {
-        switch agent.lane {
-        case .needsYou: return waiting
-        case .working: return working(agent.app)
-        case .yourTurn: return finished
-        case .idle: return idle
-        }
-    }
 
     static let palette: [Color] = [
         Color(red: 0.42, green: 0.64, blue: 1.0), Color(red: 0.72, green: 0.55, blue: 1.0),
@@ -87,7 +75,7 @@ enum Tint {
     static func hash(_ name: String) -> Int {
         var h: UInt32 = 2166136261
         for b in name.utf8 { h = (h ^ UInt32(b)) &* 16777619 }
-        return Int(h % 1_000_003)
+        return Int(h)
     }
 }
 
@@ -122,7 +110,7 @@ struct WorkingRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(p.ink.opacity(0.13), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            Circle().stroke(p.ink(0.13), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
             Circle()
                 .trim(from: 0, to: 0.28)
                 .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))

@@ -11,11 +11,11 @@ enum Shots {
         var geometry: Geometry
     }
 
-    /// ft-salmon, the theme this repo ships, read from beside the notch folder.
     static var salmon: Palette {
         let url = URL(fileURLWithPath: "../ft-salmon/themes/ft-salmon.json")
         guard let data = try? Data(contentsOf: url), let t = HerdrTheme.parse(name: "ft-salmon", data: data) else {
-            return .island
+            FileHandle.standardError.write(Data("no ../ft-salmon/themes/ft-salmon.json here: run from notch/\n".utf8))
+            exit(1)
         }
         return Palette(t)
     }

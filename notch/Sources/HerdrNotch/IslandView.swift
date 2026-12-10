@@ -125,7 +125,7 @@ struct ClosedRow: View {
                         if summary.needsYou > 0 {
                             WorkingRing(tint: p.working, lineWidth: 1.5).frame(width: 8, height: 8)
                         }
-                        Text("\(summary.working)").foregroundStyle(summary.needsYou > 0 ? p.working : p.ink.opacity(0.8))
+                        Text("\(summary.working)").foregroundStyle(summary.needsYou > 0 ? p.working : p.ink(0.8))
                     }
                 }
             }
@@ -164,7 +164,7 @@ struct PeekLine: View {
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(p.ink)
                     .lineLimit(1)
-                if let m = agent.machine { Tag(text: m, color: p.ink.opacity(0.75), size: 10) }
+                if let m = agent.machine { Tag(text: m, color: p.ink(0.75), size: 10) }
                 Text(ask.short)
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(p.waiting)
@@ -173,7 +173,7 @@ struct PeekLine: View {
             }
             Text(ask.body)
                 .font(.system(size: 12, design: ask.tool != nil ? .monospaced : .default))
-                .foregroundStyle(p.ink.opacity(0.85))
+                .foregroundStyle(p.ink(0.85))
                 .lineLimit(2)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -237,13 +237,13 @@ struct OpenList: View {
             HStack(spacing: 0) {
                 Text(headline)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(p.ink.opacity(0.85))
+                    .foregroundStyle(p.ink(0.85))
                     .lineLimit(1)
                     .frame(width: side, alignment: .leading)
                 Color.clear.frame(width: notch.width)
                 HStack(spacing: 8) {
                     ForEach(island.lostMachines, id: \.self) { m in
-                        Text("\(m) offline").font(.system(size: 11)).foregroundStyle(p.ink.opacity(0.45))
+                        Text("\(m) offline").font(.system(size: 11)).foregroundStyle(p.ink(0.45))
                     }
                     if island.feedQuiet {
                         Text(quietText).font(.system(size: 11)).foregroundStyle(p.waiting.opacity(0.8))
@@ -281,7 +281,7 @@ struct OpenList: View {
             if island.agents.isEmpty {
                 Text("No agents running.")
                     .font(.system(size: 12))
-                    .foregroundStyle(p.ink.opacity(0.5))
+                    .foregroundStyle(p.ink(0.5))
                     .frame(maxWidth: .infinity, minHeight: 50)
             }
             ForEach(Lane.allCases, id: \.self) { lane in
@@ -291,7 +291,7 @@ struct OpenList: View {
                     Text(lane.title.uppercased())
                         .font(.system(size: 10, weight: .semibold))
                         .tracking(0.6)
-                        .foregroundStyle(p.ink.opacity(0.4))
+                        .foregroundStyle(p.ink(0.4))
                         .padding(.leading, 6)
                         .frame(height: 18, alignment: .bottom)
                     ForEach(rows) { a in
@@ -336,13 +336,13 @@ struct AgentRow: View {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(p.ink)
                             .lineLimit(1)
-                        if let m = agent.machine { Tag(text: m, color: p.ink.opacity(0.75), size: 10) }
+                        if let m = agent.machine { Tag(text: m, color: p.ink(0.75), size: 10) }
                     }
                     HStack(spacing: 6) {
                         if let place = agent.place, !place.isEmpty { Tag(text: place, size: 10) }
                         Text(Rows.line(agent))
                             .font(.system(size: 11))
-                            .foregroundStyle(agent.lane == .needsYou ? tint : p.ink.opacity(0.5))
+                            .foregroundStyle(agent.lane == .needsYou ? tint : p.ink(0.5))
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
@@ -350,17 +350,17 @@ struct AgentRow: View {
                 Spacer(minLength: 6)
                 Text(age(since: agent.since, now: now.timeIntervalSince1970 * 1000))
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(agent.lane == .idle ? p.ink.opacity(0.4) : tint)
+                    .foregroundStyle(agent.lane == .idle ? p.ink(0.4) : tint)
                 if agent.lane == .needsYou {
                     Button { onOpen(agent.address) } label: {
                         Label("Open", systemImage: "arrow.up.forward.app")
                             .font(.system(size: 11.5, weight: .semibold))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
-                            .background(p.ink.opacity(hovered ? 0.14 : 0.08), in: Capsule())
+                            .background(p.ink(hovered ? 0.14 : 0.08), in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(p.ink.opacity(0.75))
+                    .foregroundStyle(p.ink(0.75))
                 } else if agent.lane == .yourTurn {
                     Button { onOpen(agent.address) } label: {
                         Image(systemName: "chevron.right")
@@ -369,12 +369,12 @@ struct AgentRow: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(p.ink.opacity(hovered ? 0.6 : 0.25))
+                    .foregroundStyle(p.ink(hovered ? 0.6 : 0.25))
                     .help("Open in Herdr")
                 } else {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(p.ink.opacity(hovered ? 0.6 : 0.25))
+                        .foregroundStyle(p.ink(hovered ? 0.6 : 0.25))
                 }
             }
             .frame(height: Rows.rowHeight - 12)
@@ -387,7 +387,7 @@ struct AgentRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(p.ink.opacity(hovered ? 0.09 : 0.055), in: RoundedRectangle(cornerRadius: 12))
+        .background(p.ink(hovered ? 0.09 : 0.055), in: RoundedRectangle(cornerRadius: 12))
         .overlay {
             if agent.lane == .needsYou {
                 RoundedRectangle(cornerRadius: 12).stroke(p.waiting.opacity(0.55), lineWidth: 1)
@@ -461,12 +461,12 @@ struct AskBox: View {
             }
             Text(ask.body.isEmpty ? "It didn't say what it wants: open it to see." : ask.body)
                 .font(.system(size: 11.5, design: ask.tool != nil ? .monospaced : .default))
-                .foregroundStyle(p.ink.opacity(0.88))
+                .foregroundStyle(p.ink(0.88))
                 .lineLimit(8)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
-                .background(p.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                .padding(p.dark ? 8 : 2)
+                .background(p.dark ? p.ink(0.06) : .clear, in: RoundedRectangle(cornerRadius: 8))
         }
         .padding(.bottom, 4)
     }
@@ -505,7 +505,7 @@ struct AskCard: View {
                     HStack(spacing: 6) {
                         Group {
                             if forShot {
-                                Text(hint).foregroundStyle(p.ink.opacity(0.35)).frame(maxWidth: .infinity, alignment: .leading)
+                                Text(hint).foregroundStyle(p.ink(0.35)).frame(maxWidth: .infinity, alignment: .leading)
                             } else {
                                 TextField(hint, text: $text, axis: .vertical)
                                     .textFieldStyle(.plain)
@@ -517,13 +517,13 @@ struct AskCard: View {
                             .font(.system(size: 12))
                             .padding(.horizontal, 9)
                             .padding(.vertical, 6)
-                            .background(p.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.ink.opacity(focused ? 0.3 : 0.1), lineWidth: 1))
+                            .background(p.ink(0.07), in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.ink(focused ? 0.3 : 0.1), lineWidth: 1))
                         Button(action: send) {
                             Image(systemName: "arrow.up.circle.fill").font(.system(size: 20))
                         }
                         .buttonStyle(.plain)
-                        .foregroundStyle(text.isEmpty || busy ? p.ink.opacity(0.25) : p.waiting)
+                        .foregroundStyle(text.isEmpty || busy ? p.ink(0.25) : p.waiting)
                         .disabled(text.isEmpty || busy)
                         .help("Send")
                     }
@@ -535,7 +535,7 @@ struct AskCard: View {
                 Text(agent.kind == "auth" ? "It needs a sign-in: open it to do that."
                      : prompt?.isPlan == true ? "A plan to approve: open it to read it all." : "Open it to answer this one.")
                     .font(.system(size: 11))
-                    .foregroundStyle(p.ink.opacity(0.5))
+                    .foregroundStyle(p.ink(0.5))
             }
             ProgressLine(progress: progress)
         }
@@ -564,17 +564,17 @@ struct ChoiceButton: View {
                 if let n = choice.number {
                     Text("\(n)")
                         .font(.system(size: 10.5, weight: .bold).monospacedDigit())
-                        .foregroundStyle(first ? p.fill.opacity(0.75) : p.waiting)
+                        .foregroundStyle(first ? p.onWaiting : p.waiting)
                         .frame(width: 16, height: 16)
                         .background(first ? p.waiting : p.waiting.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(choice.label)
                         .font(.system(size: 12, weight: first ? .semibold : .medium))
-                        .foregroundStyle(p.ink.opacity(0.92))
+                        .foregroundStyle(p.ink(0.92))
                         .lineLimit(2)
                     if let d = choice.detail, d != choice.label {
-                        Text(d).font(.system(size: 10.5)).foregroundStyle(p.ink.opacity(0.45)).lineLimit(1)
+                        Text(d).font(.system(size: 10.5)).foregroundStyle(p.ink(0.45)).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
@@ -582,7 +582,7 @@ struct ChoiceButton: View {
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(p.ink.opacity(hovered && !busy ? 0.12 : 0.05), in: RoundedRectangle(cornerRadius: 8))
+            .background(p.ink(hovered && !busy ? 0.12 : 0.05), in: RoundedRectangle(cornerRadius: 8))
             .contentShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
@@ -603,11 +603,11 @@ struct ProgressLine: View {
             switch progress {
             case .sending:
                 if forShot {
-                    WorkingRing(tint: p.ink.opacity(0.6), lineWidth: 1.5).frame(width: 10, height: 10)
+                    WorkingRing(tint: p.ink(0.6), lineWidth: 1.5).frame(width: 10, height: 10)
                 } else {
                     ProgressView().controlSize(.mini)
                 }
-                Text("Sending…").foregroundStyle(p.ink.opacity(0.6))
+                Text("Sending…").foregroundStyle(p.ink(0.6))
             case .sent:
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(p.finished)
                 Text(done).foregroundStyle(p.finished)
@@ -642,13 +642,13 @@ struct MessageBox: View {
                     .onSubmit(send)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 6)
-                    .background(p.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.ink.opacity(focused ? 0.3 : 0.1), lineWidth: 1))
+                    .background(p.ink(0.07), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.ink(focused ? 0.3 : 0.1), lineWidth: 1))
                 Button(action: send) {
                     Image(systemName: "arrow.up.circle.fill").font(.system(size: 20))
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(text.isEmpty || busy ? p.ink.opacity(0.25) : p.finished)
+                .foregroundStyle(text.isEmpty || busy ? p.ink(0.25) : p.finished)
                 .disabled(text.isEmpty || busy)
                 .help("Send")
             }

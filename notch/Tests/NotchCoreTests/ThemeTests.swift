@@ -25,4 +25,13 @@ final class ThemeTests: XCTestCase {
         XCTAssertFalse(theme.isDark)
         XCTAssertNil(HerdrTheme.parse(name: "x", data: Data("[]".utf8)))
     }
+
+    func testDarkThemeAndHex() throws {
+        let dark = try XCTUnwrap(HerdrTheme.parse(name: "d", data: Data("{\"colors\":{\"chrome\":\"#101214\"}}".utf8)))
+        XCTAssertTrue(dark.isDark)
+        XCTAssertEqual(HerdrTheme.RGB(hex: "ff8000"), HerdrTheme.RGB(r: 1, g: 128.0 / 255, b: 0))
+        XCTAssertEqual(HerdrTheme.RGB(hex: "#ff8000cc"), HerdrTheme.RGB(hex: "#ff8000"))
+        XCTAssertNil(HerdrTheme.RGB(hex: "#fff"))
+        XCTAssertNil(HerdrTheme.RGB(hex: "#zzzzzz"))
+    }
 }
