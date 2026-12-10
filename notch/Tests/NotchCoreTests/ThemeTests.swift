@@ -44,6 +44,9 @@ final class ThemeTests: XCTestCase {
         XCTAssertEqual(HerdrTheme.terminalFontSize(settings: Data(#"{"zoom":1.399999976158142}"#.utf8)), 19.6)
         XCTAssertEqual(HerdrTheme.terminalFontSize(settings: Data("{}".utf8)), 14)
         XCTAssertEqual(HerdrTheme.terminalFontSize(settings: Data("nonsense".utf8)), 14)
+        // Zoom is held between half and three times.
+        XCTAssertEqual(HerdrTheme.terminalFontSize(settings: Data(#"{"zoom":10}"#.utf8)), 42)
+        XCTAssertEqual(HerdrTheme.terminalFontSize(settings: Data(#"{"zoom":0.1}"#.utf8)), 7)
     }
 
     func testDarkAndShortPalettes() throws {

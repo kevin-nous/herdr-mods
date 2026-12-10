@@ -66,7 +66,10 @@ struct LiveTerminal: NSViewRepresentable {
         @MainActor static var live = NSHashTable<Coordinator>.weakObjects()
 
         /// The terminal being watched, for copy and paste.
-        @MainActor static var current: LocalProcessTerminalView? { live.allObjects.compactMap(\.view).first }
+        /// Only the attach still running and holding the keyboard: one being detached may linger for a second.
+        @MainActor static var current: LocalProcessTerminalView? {
+            live.allObjects.first { !$0.ended && $0.view?.window?.firstResponder === $0.view }?.view
+        }
 
         @MainActor static func detachAll() {
             for c in live.allObjects { c.detach() }
@@ -75,7 +78,7 @@ struct LiveTerminal: NSViewRepresentable {
         var onEnd: () -> Void
         weak var view: LocalProcessTerminalView?
         var painted: TermColors?
-        private var ended = false
+        private(set) var ended = false
 
         init(onEnd: @escaping () -> Void) { self.onEnd = onEnd }
 

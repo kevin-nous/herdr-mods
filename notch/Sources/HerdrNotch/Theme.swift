@@ -164,7 +164,7 @@ final class Theme: ObservableObject {
         }
         guard let theme = HerdrTheme.parse(name: name, data: data) else {
             // Herdr may be part-way through writing it: keep the look, and read it again when it changes.
-            stamp = now
+            set(palette, stamp: now)
             log("look: Herdr's theme \(name) doesn't read; keeping the last look")
             return
         }

@@ -173,11 +173,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }) { monitors.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: [.keyDown], handler: { [weak self] e in
-            if MainActor.assumeIsolated({ self?.island.watching != nil }), e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+            if MainActor.assumeIsolated({ self?.island.watching != nil }), e.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) == .command,
                let v = MainActor.assumeIsolated({ LiveTerminal.Coordinator.current }) {
                 switch e.charactersIgnoringModifiers {
                 case "v": v.paste(e); return nil
-                case "c": v.copy(e); return nil
+                // Copying with nothing selected would empty the clipboard.
+                case "c": if v.selectionActive { v.copy(e) }; return nil
                 default: break
                 }
             }
