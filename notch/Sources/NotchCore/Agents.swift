@@ -76,10 +76,25 @@ public struct Agent: Equatable, Identifiable, Sendable {
 public struct Board: Sendable {
     private var terminals: [String: [String: JSONValue]] = [:]
     public private(set) var seq: UInt64 = 0
+    private var statusCount: [String: Int] = [:]
+    private var snapshots = 0
+
+    /// Moves on with every status event for the pane and every fresh snapshot, so a time fetched before one of
+    /// them is not stored after it.
+    public func version(_ address: String) -> String { "\(snapshots).\(statusCount[address, default: 0])" }
     /// When the feed last said anything, a heartbeat included (ms since 1970).
     public private(set) var heardAt: Double?
 
     public init() {}
+
+    /// Sets a pane's status time when the feed left it out. False when the pane is gone or already has one.
+    public mutating func fillSince(_ address: String, _ ms: Double, version: String) -> Bool {
+        guard self.version(address) == version, var t = terminals[address],
+              t["status_ms"] == nil || t["status_ms"] == .null else { return false }
+        t["status_ms"] = .number(ms)
+        terminals[address] = t
+        return true
+    }
 
     @discardableResult
     public mutating func apply(line: String, now: Double = Date().timeIntervalSince1970 * 1000) -> Bool {
@@ -90,6 +105,7 @@ public struct Board: Sendable {
         // The first line, and the fresh one after `missed`: { seq, terminals }.
         if case .array(let list)? = top["terminals"] {
             terminals = [:]
+            snapshots += 1
             for case .object(let t) in list {
                 if case .string(let address)? = t["address"] { terminals[address] = t }
             }
@@ -114,8 +130,10 @@ public struct Board: Sendable {
             var t = fields
             t["address"] = .string(address)
             terminals[address] = t
+            statusCount[address, default: 0] += 1
         case "removed":
             terminals[address] = nil
+            statusCount[address, default: 0] += 1
         case "finished":
             var t = terminals[address] ?? ["address": .string(address)]
             for (k, v) in fields { t[k] = v }
@@ -129,7 +147,13 @@ public struct Board: Sendable {
         case "status":
             var t = terminals[address] ?? ["address": .string(address)]
             if fields["status"] != nil || fields["status_ms"] != nil {
+                let before = t["status"]
                 for (k, v) in fields { t[k] = v }
+                // Another machine's status events carry no time (hc, 10 Dec 2026), and some repeat the last status.
+                if fields["status"] != nil, fields["status_ms"] == nil, fields["status"] != before {
+                    t["status_ms"] = .null
+                    statusCount[address, default: 0] += 1
+                }
             } else {
                 t["status"] = .object(fields)
             }

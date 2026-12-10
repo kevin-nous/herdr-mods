@@ -32,6 +32,50 @@ final class AgentsTests: XCTestCase {
         "{\"jsonrpc\":\"2.0\",\"method\":\"event\",\"params\":{\"data\":\(data),\"seq\":\(seq),\"terminal\":\"\(address)\",\"type\":\"\(type)\"}}"
     }
 
+    func testMissingStatusTimeIsFilledOnce() {
+        var board = Board()
+        let mini = terminal("mini/t1", state: "blocked", kind: "permission", msg: "approve Bash: ls")
+            .replacingOccurrences(of: "\"status_ms\":1000", with: "\"status_ms\":null")
+        XCTAssertTrue(mini.contains("null"))
+        board.apply(line: snapshot([mini]))
+        XCTAssertNil(board.agents.first?.since)
+        let first = board.version("mini/t1")
+        XCTAssertTrue(board.fillSince("mini/t1", 5000, version: first))
+        XCTAssertEqual(board.agents.first?.since, 5000)
+        XCTAssertFalse(board.fillSince("mini/t1", 6000, version: first))
+        XCTAssertFalse(board.fillSince("mini/gone", 6000, version: board.version("mini/gone")))
+        // The same status again keeps its time.
+        let same = "{\"status\":{\"app\":\"claude-code\",\"kind\":\"permission\",\"msg\":\"approve Bash: ls\",\"state\":\"blocked\"}}"
+        board.apply(line: event("status", "mini/t1", seq: 11, data: same))
+        XCTAssertEqual(board.agents.first?.since, 5000)
+        // A change clears it; a time fetched before the change is not stored.
+        board.apply(line: event("status", "mini/t1", seq: 12,
+                                data: "{\"status\":{\"app\":\"claude-code\",\"state\":\"working\",\"msg\":\"x\"}}"))
+        XCTAssertNil(board.agents.first?.since)
+        XCTAssertFalse(board.fillSince("mini/t1", 7000, version: first))
+        let second = board.version("mini/t1")
+        // A fresh snapshot after the fetch began also drops its time.
+        board.apply(line: snapshot([terminal("mini/t1", state: "working", msg: "x")
+            .replacingOccurrences(of: "\"status_ms\":1000", with: "\"status_ms\":null")], seq: 20))
+        XCTAssertFalse(board.fillSince("mini/t1", 7000, version: second))
+        XCTAssertTrue(board.fillSince("mini/t1", 7000, version: board.version("mini/t1")))
+        // A pane only ever seen in snapshots: a fetch begun before the next one is dropped too.
+        let quiet = terminal("mini/t2", state: "blocked", kind: "permission", msg: "approve Bash: ls")
+            .replacingOccurrences(of: "\"status_ms\":1000", with: "\"status_ms\":null")
+        board.apply(line: snapshot([quiet], seq: 30))
+        let before = board.version("mini/t2")
+        board.apply(line: snapshot([quiet], seq: 31))
+        XCTAssertFalse(board.fillSince("mini/t2", 8000, version: before))
+        XCTAssertTrue(board.fillSince("mini/t2", 8000, version: board.version("mini/t2")))
+        // Removed and made again at the same address between two snapshots: the old fetch is dropped.
+        board.apply(line: snapshot([quiet], seq: 40))
+        let old = board.version("mini/t2")
+        board.apply(line: event("removed", "mini/t2", seq: 41, data: "{}"))
+        board.apply(line: event("created", "mini/t2", seq: 42, data: quiet))
+        XCTAssertFalse(board.fillSince("mini/t2", 9000, version: old))
+        XCTAssertTrue(board.fillSince("mini/t2", 9000, version: board.version("mini/t2")))
+    }
+
     func testSnapshotKeepsOnlyLiveAgentsInIslandOrder() {
         var board = Board()
         board.apply(line: snapshot([

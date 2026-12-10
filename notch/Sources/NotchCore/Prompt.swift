@@ -57,7 +57,10 @@ public struct Prompt: Equatable, Sendable {
             guard let open = lines[..<(start - 1)].lastIndex(where: isDashed), start - 1 - open <= 40,
                   !lines[(open + 1)..<(start - 1)].contains(where: isRule)
             else { return nil }
-            let boxed = lines[(open + 1)..<(start - 1)].map { $0.trimmingCharacters(in: .whitespaces) }
+            let boxed = lines[(open + 1)..<(start - 1)].map { line in
+                let t = line.trimmingCharacters(in: .whitespaces)
+                return t.hasPrefix("│") ? String(t.dropFirst()).trimmingCharacters(in: .whitespaces) : t
+            }
             let text = boxed.drop { $0.isEmpty }.reversed().drop { $0.isEmpty }.reversed().joined(separator: "\n")
             if !text.isEmpty { prompt.body = text }
         }

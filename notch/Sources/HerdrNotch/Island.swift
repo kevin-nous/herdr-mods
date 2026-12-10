@@ -45,6 +45,7 @@ final class Island: ObservableObject {
     private var peekEnds: DispatchWorkItem?
     private var readAt: [String: String] = [:]
     private var promptFor: [String: String] = [:]
+    private var timing: [String: (status: String, at: Date, tries: Int)] = [:]
     /// The ask (address@since) and dialog each progress line belongs to.
     private var progressFor: [String: (String, Prompt?)] = [:]
     private var refresher: Task<Void, Never>?
@@ -92,10 +93,11 @@ final class Island: ObservableObject {
         guard changed else { return }
         let next = board.agents
         let asks = next.filter { $0.lane == .needsYou }
-        let keys = Set(asks.map { "\($0.address)@\($0.since ?? 0)" })
-        let fresh = asks.filter { !seenAsks.contains("\($0.address)@\($0.since ?? 0)") }
+        let keys = Set(asks.map(Self.key))
+        let fresh = asks.filter { !seenAsks.contains(Self.key($0)) }
         seenAsks = keys
         agents = next
+        fillTimes()
         let was = summary
         let now = Summary(next)
         if Geometry.wing(now) != Geometry.wing(was) {
@@ -125,10 +127,11 @@ final class Island: ObservableObject {
         }
         // Auto mode shows a permission for under a second while it decides; only peek at one that stays.
         if let first = fresh.first, fixture == nil {
-            let key = "\(first.address)@\(first.since ?? 0)"
+            let key = Self.key(first)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                 MainActor.assumeIsolated {
-                    guard let self, let now = self.agent(first.address), now.lane == .needsYou, Self.key(now) == key,
+                    guard let self, let now = self.agent(first.address), now.lane == .needsYou,
+                          Self.key(now) == key || (first.since == nil && now.message == first.message),
                           self.mode != .open, !self.herdrInFront else { return }
                     self.peek(first.address)
                 }
@@ -181,6 +184,50 @@ final class Island: ObservableObject {
         progress[a.address] = .sending
         progressFor[a.address] = (Self.key(a), shown)
         return true
+    }
+
+    /// hc's first snapshot leaves out the status time of another machine's panes: ask hc get once for each.
+    private func fillTimes() {
+        guard fixture == nil else { return }
+        timing = timing.filter { k, _ in agents.contains { $0.address == k } }
+        for a in agents where a.since == nil {
+            let status = "\(a.state)|\(a.message)"
+            var tries = 0
+            if let t = timing[a.address], t.status == status {
+                if Date().timeIntervalSince(t.at) < 10 || t.tries >= 6 { continue }
+                tries = t.tries
+            }
+            timing[a.address] = (status, Date(), tries + 1)
+            let version = board.version(a.address)
+            Task {
+                guard let s = await Answer.status(a.address), let since = s.since else {
+                    await again(a.address, status, "hc get gave none")
+                    return
+                }
+                guard let now = agent(a.address), now.since == nil, s.state == now.state, s.message == now.message,
+                      board.fillSince(a.address, since, version: version)
+                else {
+                    await again(a.address, status, "it moved on while hc answered")
+                    return
+                }
+                seenAsks.remove(Self.key(now))
+                agents = board.agents
+                if let filled = agent(a.address) { seenAsks.insert(Self.key(filled)) }
+                log("status time for \(a.address) from hc get")
+                if let filled = agent(a.address), filled.lane == .needsYou { readPrompt(filled) }
+            }
+        }
+    }
+
+    private func again(_ address: String, _ status: String, _ why: String) async {
+        log("no status time for \(address): \(why)")
+        try? await Task.sleep(for: .seconds(10))
+        guard let t = timing[address], t.status == status else { return }
+        if t.tries >= 6 {
+            log("no status time for \(address) after 6 tries; waiting for its next change")
+            return
+        }
+        fillTimes()
     }
 
     func choose(_ a: Agent, _ index: Int) {
