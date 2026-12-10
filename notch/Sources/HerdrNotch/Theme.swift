@@ -57,7 +57,6 @@ struct Palette: Equatable {
 
     func ink(_ strength: Double) -> Color { inkColor.opacity(HerdrTheme.strength(strength, dark: dark)) }
 
-    /// How faint a busy card's controls go.
     var busy: Double { dark ? 0.5 : 0.7 }
 
     var ink: Color { inkColor }

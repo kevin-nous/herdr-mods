@@ -40,6 +40,17 @@ final class ThemeTests: XCTestCase {
         XCTAssertEqual(HerdrTheme.strength(0.4, dark: false), 0.61, accuracy: 0.001)
     }
 
+    func testDarkAndShortPalettes() throws {
+        let ansi = (0..<16).map { String(format: "\"#%02x0000\"", $0 * 16) }.joined(separator: ",")
+        let dark = try XCTUnwrap(HerdrTheme.parse(name: "d", data: Data("{\"background\":\"#101214\",\"ansi\":[\(ansi)]}".utf8)))
+        XCTAssertEqual(dark.color("nope", ansi: nil, light: "#000001", dark: "#000002"), HerdrTheme.RGB(hex: "#000002"))
+        XCTAssertEqual(dark.tagHues.count, 12)
+        XCTAssertEqual(dark.tagHues.last, dark.ansi[14])
+        let short = try XCTUnwrap(HerdrTheme.parse(name: "s", data: Data("{\"background\":\"#f0f0f0\",\"ansi\":[\"#000000\",\"#ff0000\",\"#00ff00\"]}".utf8)))
+        XCTAssertEqual(short.color("nope", ansi: 4, light: "#000001", dark: "#000002"), HerdrTheme.RGB(hex: "#000001"))
+        XCTAssertEqual(short.tagHues, [HerdrTheme.RGB(hex: "#00ff00")!])
+    }
+
     func testDarkThemeAndHex() throws {
         let dark = try XCTUnwrap(HerdrTheme.parse(name: "d", data: Data("{\"colors\":{\"chrome\":\"#101214\"}}".utf8)))
         XCTAssertTrue(dark.isDark)

@@ -18,7 +18,6 @@ public struct HerdrTheme: Equatable, Sendable {
 
         public var luminance: Double { 0.2126 * r + 0.7152 * g + 0.0722 * b }
 
-        /// Whether text on this colour should be white.
         public var wantsWhiteText: Bool { luminance < 0.5 }
 
         public init(r: Double, g: Double, b: Double) {
@@ -45,8 +44,8 @@ public struct HerdrTheme: Equatable, Sendable {
         return RGB(hex: isDark ? dark : light)!
     }
 
-    /// The terminal hues for project tags: on a light page, not the bright ones (too pale) nor red (the needs-you
-    /// colour in most themes).
+    /// The terminal hues for project tags: on a light page, not the bright ones (too pale) nor red (ft-salmon's
+    /// needs-you colour is its terminal red).
     public var tagHues: [RGB] {
         (isDark ? [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14] : [2, 3, 4, 5, 6]).compactMap { $0 < ansi.count ? ansi[$0] : nil }
     }
