@@ -138,6 +138,8 @@ public struct Board: Sendable {
             var t = terminals[address] ?? ["address": .string(address)]
             if fields["status"] != nil || fields["status_ms"] != nil {
                 for (k, v) in fields { t[k] = v }
+                // Another machine's status events carry no time (hc, 10 Dec 2026).
+                if fields["status"] != nil, fields["status_ms"] == nil { t["status_ms"] = .null }
             } else {
                 t["status"] = .object(fields)
             }

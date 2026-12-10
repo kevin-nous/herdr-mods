@@ -43,6 +43,11 @@ final class AgentsTests: XCTestCase {
         XCTAssertEqual(board.agents.first?.since, 5000)
         XCTAssertFalse(board.fillSince("mini/t1", 6000))
         XCTAssertFalse(board.fillSince("mini/gone", 6000))
+        // A later status change without a time clears the filled one, so it is fetched again.
+        board.apply(line: event("status", "mini/t1", seq: 11,
+                                data: "{\"status\":{\"app\":\"claude-code\",\"state\":\"working\",\"msg\":\"x\"}}"))
+        XCTAssertNil(board.agents.first?.since)
+        XCTAssertTrue(board.fillSince("mini/t1", 7000))
     }
 
     func testSnapshotKeepsOnlyLiveAgentsInIslandOrder() {

@@ -45,7 +45,7 @@ final class Island: ObservableObject {
     private var peekEnds: DispatchWorkItem?
     private var readAt: [String: String] = [:]
     private var promptFor: [String: String] = [:]
-    private var timing: Set<String> = []
+    private var timing: [String: (status: String, at: Date)] = [:]
     /// The ask (address@since) and dialog each progress line belongs to.
     private var progressFor: [String: (String, Prompt?)] = [:]
     private var refresher: Task<Void, Never>?
@@ -93,8 +93,8 @@ final class Island: ObservableObject {
         guard changed else { return }
         let next = board.agents
         let asks = next.filter { $0.lane == .needsYou }
-        let keys = Set(asks.map { "\($0.address)@\($0.since ?? 0)" })
-        let fresh = asks.filter { !seenAsks.contains("\($0.address)@\($0.since ?? 0)") }
+        let keys = Set(asks.map(Self.key))
+        let fresh = asks.filter { !seenAsks.contains(Self.key($0)) }
         seenAsks = keys
         agents = next
         fillTimes()
@@ -127,10 +127,11 @@ final class Island: ObservableObject {
         }
         // Auto mode shows a permission for under a second while it decides; only peek at one that stays.
         if let first = fresh.first, fixture == nil {
-            let key = "\(first.address)@\(first.since ?? 0)"
+            let key = Self.key(first)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                 MainActor.assumeIsolated {
-                    guard let self, let now = self.agent(first.address), now.lane == .needsYou, Self.key(now) == key,
+                    guard let self, let now = self.agent(first.address), now.lane == .needsYou,
+                          Self.key(now) == key || (first.since == nil && now.message == first.message),
                           self.mode != .open, !self.herdrInFront else { return }
                     self.peek(first.address)
                 }
@@ -188,16 +189,22 @@ final class Island: ObservableObject {
     /// hc's first snapshot leaves out the status time of another machine's panes: ask hc get once for each.
     private func fillTimes() {
         guard fixture == nil else { return }
-        for a in agents where a.since == nil && !timing.contains(a.address) {
-            timing.insert(a.address)
+        timing = timing.filter { k, _ in agents.contains { $0.address == k } }
+        for a in agents where a.since == nil {
+            let status = "\(a.state)|\(a.message)"
+            if let t = timing[a.address], t.status == status, Date().timeIntervalSince(t.at) < 10 { continue }
+            timing[a.address] = (status, Date())
             Task {
-                guard let s = await Answer.status(a.address), let since = s.since,
-                      let now = agent(a.address), now.since == nil, s.state == now.state, s.message == now.message,
+                guard let s = await Answer.status(a.address), let since = s.since else {
+                    log("no status time for \(a.address) from hc get")
+                    return
+                }
+                guard let now = agent(a.address), now.since == nil, s.state == now.state, s.message == now.message,
                       board.fillSince(a.address, since)
                 else { return }
-                seenAsks.remove("\(a.address)@\(0.0)")
-                seenAsks.insert("\(a.address)@\(since)")
+                seenAsks.remove(Self.key(now))
                 agents = board.agents
+                if let filled = agent(a.address) { seenAsks.insert(Self.key(filled)) }
                 log("status time for \(a.address) from hc get")
                 if let filled = agent(a.address), filled.lane == .needsYou { readPrompt(filled) }
             }
