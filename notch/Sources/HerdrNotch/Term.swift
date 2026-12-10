@@ -28,7 +28,7 @@ struct LiveTerminal: NSViewRepresentable {
         v.optionAsMetaKey = true
         paint(v)
         let env = Tools.environment.merging(["TERM": "xterm-256color", "COLORTERM": "truecolor"]) { _, new in new }
-        v.startProcess(executable: Tools.hc, args: ["attach", address], environment: env.map { "\($0.key)=\($0.value)" })
+        v.startProcess(executable: Tools.hc, args: ["attach", "--history", "300", address], environment: env.map { "\($0.key)=\($0.value)" })
         context.coordinator.view = v
         Coordinator.live.add(context.coordinator)
         log("live: attached to \(address)")
@@ -139,8 +139,18 @@ struct LivePanel: View {
                     Badge(agent: a, size: 20)
                     Text(a.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(p.ink).lineLimit(1)
                     if let m = a.machine { Tag(text: m, color: p.ink(0.75), size: 10) }
+                    Text(Rows.line(a)).font(.system(size: 11)).foregroundStyle(p.lane(a)).lineLimit(1)
                     Spacer(minLength: 6)
-                    Text("ctrl+\\ to leave").font(.system(size: 10.5)).foregroundStyle(p.ink(0.45))
+                    HStack(spacing: 4) {
+                        Text("ctrl \\")
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(p.ink(0.5), lineWidth: 1))
+                        Text("leaves")
+                    }
+                    .font(.system(size: 11))
+                    .foregroundStyle(p.ink(0.75))
                 }
                 .padding(.horizontal, 4)
             }
@@ -148,6 +158,7 @@ struct LivePanel: View {
                 .id(address)
                 .padding(6)
                 .background(p.term.map { Color($0.background) } ?? .black, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.accent, lineWidth: 1.5))
                 .padding(.bottom, 12)
         }
         .padding(.horizontal, IslandShape.shoulderMax + 6)
