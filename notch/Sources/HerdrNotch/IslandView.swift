@@ -75,7 +75,8 @@ struct IslandView: View {
     }
 
     var openHeight: CGFloat {
-        geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo,
+        if island.watching != nil { return Geometry.openMaxHeight }
+        return geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo,
                             notices: island.recentNotices.count)
     }
 
@@ -91,8 +92,13 @@ struct IslandView: View {
             }
             .transition(.opacity)
         case .open:
-            OpenList(island: island, notch: geometry.notch, onOpen: onOpen)
-                .transition(.opacity.animation(Motion.content.delay(0.08)))
+            if let w = island.watching {
+                LivePanel(island: island, address: w, notch: geometry.notch, onOpen: onOpen)
+                    .transition(.identity)
+            } else {
+                OpenList(island: island, notch: geometry.notch, onOpen: onOpen)
+                    .transition(.opacity.animation(Motion.content.delay(0.08)))
+            }
         }
     }
 }
@@ -351,6 +357,15 @@ struct AgentRow: View {
                 Text(age(since: agent.since, now: now.timeIntervalSince1970 * 1000))
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
                     .foregroundStyle(agent.lane == .idle ? p.ink(0.4) : tint)
+                Button { island.watch(agent.address) } label: {
+                    Image(systemName: "terminal")
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(width: 22, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(p.ink(hovered ? 0.75 : 0.45))
+                .help("Watch live and type here")
                 if agent.lane == .needsYou {
                     Button { onOpen(agent.address) } label: {
                         Label("Open", systemImage: "arrow.up.forward.app")
@@ -399,10 +414,10 @@ struct AgentRow: View {
             switch agent.lane {
             case .needsYou: break
             case .yourTurn: island.replyingTo = agent.address
-            default: onOpen(agent.address)
+            default: island.watch(agent.address)
             }
         }
-        .help(agent.lane == .needsYou ? "" : agent.lane == .yourTurn ? "Reply" : "Open in Herdr")
+        .help(agent.lane == .needsYou ? "" : agent.lane == .yourTurn ? "Reply" : "Watch live")
     }
 }
 

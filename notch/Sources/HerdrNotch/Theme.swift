@@ -17,6 +17,7 @@ struct Palette: Equatable {
     var idle: Color
     var tags: [Color]
     var dark: Bool
+    var term: TermColors? = nil
 
     static let island = Palette(fill: .black, inkColor: .white, accent: Color(red: 0.42, green: 0.64, blue: 1.0),
                                 waiting: Tint.waiting, onWaiting: .black, working: Tint.claude, codex: Tint.codex,
@@ -53,6 +54,9 @@ struct Palette: Equatable {
         idle = Color(t.colors["idle"] ?? t.colors["dim"] ?? ink).opacity(t.colors["idle"] == nil ? 0.6 : 1)
         let hues = t.tagHues.map(Color.init)
         tags = hues.isEmpty ? Tint.palette : hues
+        if let bg = t.background {
+            term = TermColors(ansi: t.ansi, background: bg, foreground: t.foreground ?? ink)
+        }
     }
 
     func ink(_ strength: Double) -> Color { inkColor.opacity(HerdrTheme.strength(strength, dark: dark)) }

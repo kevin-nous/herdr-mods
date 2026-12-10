@@ -2,6 +2,7 @@
 //
 //   HerdrNotch                      the notch, fed by hc
 //   HerdrNotch --fixture <file>     fed by a file of `hc events --json` lines instead (for trying it out)
+//   HerdrNotch --live <t> [text]           attach to a terminal, type the text, print its screen and size, quit
 //   HerdrNotch --shot <dir> --fixture <file>   save the closed, peek and open states as PNGs, light and dark, and quit
 
 import AppKit
@@ -47,6 +48,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 print(await Self.answerOnce(address: args[i + 1], with: args[i + 2]))
                 NSApp.terminate(nil)
             }
+            return
+        }
+        if let address = value(after: "--live", in: args) {
+            let i = args.firstIndex(of: "--live")! + 2
+            LiveCheck.run(address: address, text: i < args.count ? args[i] : nil)
             return
         }
         if let dir = value(after: "--shot", in: args) {
@@ -129,6 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hoverOpen = nil
             leaveClose?.cancel()
             leaveClose = nil
+            if island.watching != nil { island.close() }
             panel.ignoresMouseEvents = true
             panel.orderOut(nil)
         }
@@ -139,6 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch island.mode {
         case .closed: size = geometry.closed(island.summary)
         case .peek: size = geometry.peek(island.summary)
+        case .open where island.watching != nil:
+            size = CGSize(width: Geometry.openWidth, height: Geometry.openMaxHeight)
         case .open:
             size = CGSize(width: Geometry.openWidth, height: geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo,
                                                                              notices: island.recentNotices.count))
@@ -164,7 +173,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }) { monitors.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: [.keyDown], handler: { [weak self] e in
-            if e.keyCode == 53 {
+            // Esc in a live terminal is the agent's (it stops Claude); the island closes on a click outside.
+            if e.keyCode == 53, MainActor.assumeIsolated({ self?.island.watching == nil }) {
                 MainActor.assumeIsolated { self?.island.close(); self?.panel.ignoresMouseEvents = true }
                 return nil
             }

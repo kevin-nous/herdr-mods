@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import AppKit
+import NotchCore
+import SwiftTerm
+import SwiftUI
+
+/// The terminal colours of Herdr's theme; nil on the black island, which keeps SwiftTerm's own.
+struct TermColors: Equatable {
+    var ansi: [HerdrTheme.RGB]
+    var background: HerdrTheme.RGB
+    var foreground: HerdrTheme.RGB
+}
+
+/// One agent's pane, live: `hc attach` in a terminal that takes the keyboard. While attached the pane takes this
+/// view's size; detaching gives it back.
+struct LiveTerminal: NSViewRepresentable {
+    let address: String
+    let colors: TermColors?
+    let onEnd: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onEnd: onEnd) }
+
+    func makeNSView(context: Context) -> LocalProcessTerminalView {
+        let v = LocalProcessTerminalView(frame: CGRect(x: 0, y: 0, width: 480, height: 400))
+        v.processDelegate = context.coordinator
+        v.font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
+        v.optionAsMetaKey = true
+        paint(v)
+        let env = Tools.environment.merging(["TERM": "xterm-256color", "COLORTERM": "truecolor"]) { _, new in new }
+        v.startProcess(executable: Tools.hc, args: ["attach", address], environment: env.map { "\($0.key)=\($0.value)" })
+        context.coordinator.view = v
+        log("live: attached to \(address)")
+        DispatchQueue.main.async {
+            v.window?.makeKey()
+            v.window?.makeFirstResponder(v)
+        }
+        return v
+    }
+
+    func updateNSView(_ v: LocalProcessTerminalView, context: Context) {
+        context.coordinator.onEnd = onEnd
+        if context.coordinator.painted != colors { paint(v); context.coordinator.painted = colors }
+    }
+
+    static func dismantleNSView(_ v: LocalProcessTerminalView, coordinator: Coordinator) {
+        coordinator.detach()
+    }
+
+    private func paint(_ v: LocalProcessTerminalView) {
+        guard let c = colors else {
+            v.nativeBackgroundColor = .black
+            v.nativeForegroundColor = .white
+            return
+        }
+        let swatch = { (x: HerdrTheme.RGB) in
+            SwiftTerm.Color(red: UInt16(x.r * 65535), green: UInt16(x.g * 65535), blue: UInt16(x.b * 65535))
+        }
+        if c.ansi.count == 16 { v.installColors(c.ansi.map(swatch)) }
+        v.nativeBackgroundColor = NSColor(red: c.background.r, green: c.background.g, blue: c.background.b, alpha: 1)
+        v.nativeForegroundColor = NSColor(red: c.foreground.r, green: c.foreground.g, blue: c.foreground.b, alpha: 1)
+        v.caretColor = v.nativeForegroundColor
+    }
+
+    final class Coordinator: NSObject, LocalProcessTerminalViewDelegate {
+        var onEnd: () -> Void
+        weak var view: LocalProcessTerminalView?
+        var painted: TermColors?
+        private var ended = false
+
+        init(onEnd: @escaping () -> Void) { self.onEnd = onEnd }
+
+        /// ctrl+\ is hc's own detach; a stuck attach is stopped a second later.
+        func detach() {
+            guard let v = view, let p = v.process, p.running, !ended else { return }
+            ended = true
+            p.send(data: [0x1c][...])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if p.running { p.terminate() } }
+        }
+
+        func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
+        func setTerminalTitle(source: LocalProcessTerminalView, title: String) {}
+        func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+
+        func processTerminated(source: TerminalView, exitCode: Int32?) {
+            log("live: detached (exit \(exitCode.map(String.init) ?? "?"))")
+            let end = onEnd
+            ended = true
+            DispatchQueue.main.async { end() }
+        }
+    }
+}
+
+/// The open island showing one agent live, with a way back to the list and on to Herdr.
+struct LivePanel: View {
+    @Environment(\.palette) private var p
+    @ObservedObject var island: Island
+    let address: String
+    let notch: CGSize
+    let onOpen: (String) -> Void
+
+    var body: some View {
+        let side = max(0, (Geometry.openWidth - notch.width) / 2 - IslandShape.shoulderMax - 16)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 0) {
+                Button { island.watch(nil) } label: {
+                    Label("All agents", systemImage: "chevron.left")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(p.ink(0.85))
+                .frame(width: side, alignment: .leading)
+                Color.clear.frame(width: notch.width)
+                Button { onOpen(address) } label: {
+                    Label("Open in Herdr", systemImage: "arrow.up.forward.app")
+                        .font(.system(size: 11.5, weight: .semibold))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(p.ink(0.75))
+                .frame(width: side, alignment: .trailing)
+            }
+            .frame(height: notch.height)
+            if let a = island.agent(address) {
+                HStack(spacing: 8) {
+                    Badge(agent: a, size: 20)
+                    Text(a.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(p.ink).lineLimit(1)
+                    if let m = a.machine { Tag(text: m, color: p.ink(0.75), size: 10) }
+                    Spacer(minLength: 6)
+                    Text("ctrl+\\ to leave").font(.system(size: 10.5)).foregroundStyle(p.ink(0.45))
+                }
+                .padding(.horizontal, 4)
+            }
+            LiveTerminal(address: address, colors: p.term) { island.watch(nil) }
+                .padding(6)
+                .background(p.term.map { Color($0.background) } ?? .black, in: RoundedRectangle(cornerRadius: 10))
+                .padding(.bottom, 12)
+        }
+        .padding(.horizontal, IslandShape.shoulderMax + 6)
+    }
+}
+
+/// `HerdrNotch --live <t> [text]`: the open island showing the terminal live, in a window of its own; it types the text
+/// and Return, prints what hc reads on the pane and its size while attached and after, then quits.
+enum LiveCheck {
+    @MainActor
+    static func run(address: String, text: String?) {
+        let island = Island()
+        let theme = Theme()
+        island.start()
+        theme.start()
+        island.open()
+        island.watch(address)
+        let window = NSPanel(contentRect: NSRect(origin: CGPoint(x: 200, y: 120), size: Geometry.window),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.backgroundColor = .clear
+        window.isOpaque = false
+        let geometry = Geometry(notch: CGSize(width: 190, height: 24), hasNotch: false)
+        let host = NSHostingView(rootView: ThemedIsland(island: island, theme: theme, geometry: geometry) { _ in })
+        window.contentView = host
+        window.orderFrontRegardless()
+        window.makeKey()
+        log("window \(window.windowNumber)")
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            let view = find(in: host)
+            if let text, let v = view { v.send(txt: text + "\r") }
+            try? await Task.sleep(for: .seconds(Double(ProcessInfo.processInfo.environment["LIVE_HOLD"] ?? "2") ?? 2))
+            print("while attached: \(await size(address))")
+            let (_, screen) = await Tools.run(Tools.hc, ["read", address])
+            let lines = String(decoding: screen, as: UTF8.self).split(separator: "\n").filter { !$0.allSatisfy(\.isWhitespace) }
+            print(lines.suffix(6).joined(separator: "\n"))
+            island.close()
+            try? await Task.sleep(for: .seconds(1.5))
+            print("after: \(await size(address))")
+            NSApp.terminate(nil)
+        }
+    }
+
+    private static func size(_ address: String) async -> String {
+        let (_, data) = await Tools.run(Tools.hc, ["get", address, "--json"])
+        let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return "\(d?["cols"] ?? "?")x\(d?["rows"] ?? "?")"
+    }
+
+    private static func find(in v: NSView) -> LocalProcessTerminalView? {
+        if let t = v as? LocalProcessTerminalView { return t }
+        for s in v.subviews { if let t = find(in: s) { return t } }
+        return nil
+    }
+}

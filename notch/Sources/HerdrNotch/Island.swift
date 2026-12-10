@@ -26,6 +26,8 @@ final class Island: ObservableObject {
     @Published private(set) var progress: [String: Progress] = [:]
     @Published var typing = false
     @Published var replyingTo: String?
+    /// The agent shown live in the open island.
+    @Published private(set) var watching: String?
     struct Notice: Identifiable, Equatable {
         let id = UUID()
         let at: Date
@@ -36,7 +38,7 @@ final class Island: ObservableObject {
     /// Notes from the last quarter of an hour.
     var recentNotices: [Notice] { notices.filter { clock.timeIntervalSince($0.at) < 15 * 60 } }
 
-    var holding: Bool { typing || progress.values.contains(.sending) }
+    var holding: Bool { typing || watching != nil || progress.values.contains(.sending) }
 
     private var board = Board()
     private var feed: Feed?
@@ -325,7 +327,14 @@ final class Island: ObservableObject {
         setMode(.open)
         refreshWhileOpen()
     }
+    func watch(_ address: String?) {
+        guard address != watching else { return }
+        withAnimation(Motion.content) { watching = address }
+        if address != nil { replyingTo = nil }
+    }
+
     func close() {
+        watching = nil
         notices = []
         typing = false
         replyingTo = nil
@@ -337,6 +346,7 @@ final class Island: ObservableObject {
         if m != .open {
             refresher?.cancel()
             refresher = nil
+            watching = nil
         }
         let growing: Bool
         switch (mode, m) {

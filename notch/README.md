@@ -21,10 +21,15 @@ island stays black to hide the camera.
   started the worker) wins.
 - **Reply** to one of your own panes that has finished its turn: click its row for a message box (its arrow opens
   it in Herdr).
-- **Open** on a card, or a click on any other row, shows that pane in Herdr.
+- **Watch live**: a click on a working or idle row, or the terminal button on any row, grows the island into that
+  pane's terminal, live and in Herdr's colours, and your typing goes straight into it (Esc included). While you watch,
+  the pane takes the island's size; it gets its own back when you leave with ctrl+\ or All agents, click outside, or
+  bring Herdr to the front.
+- **Open** on a card or in the live view shows that pane in Herdr.
 - It hides while Herdr is in front.
 
 It reads everything from `hc events --json`, `hc machine ls` and `hc read`, answers with `hc keys` and `hc send`, and
+watches with `hc attach` (in [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm), MIT), and
 runs `herdr-app do pane.focus` (or `terminal.peek` for a sub-agent without a pane) for Open. It changes nothing in
 Herdr, hc or Claude Code's settings.
 
@@ -50,6 +55,8 @@ swift test                                              # the feed, the states a
 swift run HerdrNotch --fixture preview/agents.jsonl     # the island with made-up agents instead of hc's
 swift run HerdrNotch --answer t7 2                   # answer a real waiting pane as a click would: a choice's number,
                                                     # or text for the reply box (--pause waits 4 s after reading it)
+swift run HerdrNotch --live t7 "echo hi"            # watch a real pane live in a window, type the text, print the
+                                                    # pane's screen and its size while attached and after
 swift run HerdrNotch --fixture preview/agents.jsonl --shot ../shots/tmp   # closed, peek, open and answering as PNGs, light and dark (shots/notch-*.png are crops of these)
 ```
 
