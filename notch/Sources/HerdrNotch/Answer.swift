@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Answering a waiting pane through hc. Every press is checked against a fresh read of the pane first
-// (PRD rules 10 to 14): if it no longer shows what was answered, nothing is pressed.
 
 import Foundation
 import NotchCore
@@ -35,14 +33,19 @@ enum Answer {
         return code == 0
     }
 
-    /// Waits for the pane to leave the prompt it showed: a new status, or a different dialog on screen.
     private static func tookIt(_ agent: Agent, _ shown: Prompt) async -> Bool {
         for _ in 0..<12 {
             try? await Task.sleep(for: .milliseconds(500))
             if let s = await status(agent.address), s.state != "blocked" || s.since != agent.since { return true }
-            if await prompt(agent.address) != shown { return true }
+            if let p = await prompt(agent.address), p != shown { return true }
         }
         return false
+    }
+
+    /// `hc send`, gated by hc itself when the pane is idle; hc refuses a blocked pane without --force.
+    private static func send(_ address: String, _ text: String, idle: Bool) async -> Bool {
+        let (code, _) = await Tools.run(Tools.hc, ["send"] + (idle ? ["--if", "idle"] : []) + [address, text], timeout: 75)
+        return code == 0
     }
 
     static func choose(_ agent: Agent, shown: Prompt, index: Int) async -> Outcome {
@@ -53,7 +56,6 @@ enum Answer {
         return await tookIt(agent, shown) ? .sent : .failed("it didn't take the answer: open it to see")
     }
 
-    /// A typed reply: into "Type something else" for a question; for a permission, refuse it and send the text instead.
     static func reply(_ agent: Agent, shown: Prompt, text: String) async -> Outcome {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return .failed("nothing to send") }
@@ -61,26 +63,43 @@ enum Answer {
         if let own = shown.typeOwn, let keys = shown.keys(for: own) {
             log("answer \(agent.address): typed reply")
             guard await press(agent.address, keys) else { return .failed("hc couldn't press the key") }
-            var ready = false
-            for _ in 0..<6 {
+            var box: Prompt?
+            for _ in 0..<8 {
                 try? await Task.sleep(for: .milliseconds(250))
-                if let p = await prompt(agent.address), p.title == shown.title, p.cursor == own { ready = true; break }
+                if let p = await prompt(agent.address), p.typing, p.cursor == own, p.header == shown.header,
+                   p.title == shown.title, p.choices == shown.choices {
+                    box = p
+                    break
+                }
             }
-            guard ready else { return .failed("its reply box didn't open: open it to see") }
+            guard let box else { return .failed("its reply box didn't open: open it to see") }
+            if case .changed(let why) = await check(agent, box) { return .changed(why) }
             let (code, _) = await Tools.run(Tools.hc, ["send", "--force", agent.address, text])
             guard code == 0 else { return .failed("hc couldn't type the reply") }
-            return await tookIt(agent, shown) ? .sent : .failed("it didn't take the reply: open it to see")
+            return await tookIt(agent, box) ? .sent : .failed("it didn't take the reply: open it to see")
         }
         guard agent.kind == "permission", shown.numbered else { return .failed("this one can't take a typed reply") }
         log("answer \(agent.address): refused with a typed reply")
         guard await press(agent.address, ["esc"]) else { return .failed("hc couldn't press the key") }
-        var free = false
+        var after: PaneStatus?
         for _ in 0..<12 {
             try? await Task.sleep(for: .milliseconds(250))
-            if let s = await status(agent.address), s.state != "blocked" { free = true; break }
+            if let s = await status(agent.address), s.state == "idle" || s.state == "done" { after = s; break }
         }
-        guard free else { return .failed("it's still asking: open it to see") }
-        let (code, _) = await Tools.run(Tools.hc, ["send", agent.address, text], timeout: 75)
-        return code == 0 ? .sent : .failed("it said no, but the reply didn't go in: open it to see")
+        guard let after else { return .failed("it's still asking: open it to see") }
+        return await send(agent.address, text, idle: after.state == "idle")
+            ? .sent : .failed("it said no, but the reply didn't go in: open it to see")
+    }
+
+    /// A message to one of Kevin's own panes that has finished its turn.
+    static func message(_ agent: Agent, text: String) async -> Outcome {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return .failed("nothing to send") }
+        guard let now = await status(agent.address) else { return .changed("hc didn't answer") }
+        guard now.state == "idle" || now.state == "done", now.since == agent.since, agent.since != nil else {
+            return .changed("it has moved on")
+        }
+        log("message \(agent.address)")
+        return await send(agent.address, text, idle: now.state == "idle") ? .sent : .failed("hc couldn't send it")
     }
 }

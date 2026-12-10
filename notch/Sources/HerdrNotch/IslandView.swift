@@ -13,12 +13,13 @@ struct Geometry: Equatable {
     static let peekWidth: CGFloat = 480
     static let peekRow: CGFloat = 58
 
-    func openHeight(_ agents: [Agent], _ prompts: [String: Prompt] = [:]) -> CGFloat {
+    func openHeight(_ agents: [Agent], _ prompts: [String: Prompt] = [:], replyingTo: String? = nil) -> CGFloat {
         var h = notch.height + 14
         var lane: Lane?
         for a in agents {
             if a.lane != lane { h += 24; lane = a.lane }
             h += a.lane == .needsYou ? Rows.cardHeight(a, prompts[a.address]) + 6 : Rows.rowHeight + 6
+            if a.address == replyingTo { h += 64 }
         }
         if agents.isEmpty { h += 60 }
         return min(Geometry.openMaxHeight, max(notch.height + 90, h))
@@ -71,7 +72,7 @@ struct IslandView: View {
         }
     }
 
-    var openHeight: CGFloat { geometry.openHeight(island.agents, island.prompts) }
+    var openHeight: CGFloat { geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo) }
 
     @ViewBuilder var content: some View {
         switch island.mode {
@@ -179,11 +180,11 @@ enum Rows {
     static let rowHeight: CGFloat = 46
 
     static func cardHeight(_ a: Agent, _ prompt: Prompt?) -> CGFloat {
-        let text = prompt.map { a.kind != "permission" ? $0.title : a.message } ?? a.message
+        let text = shownAsk(a, prompt).body
         let wrapped = text.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + $1.count / 64 + 1 }
         let lines = min(8, max(1, wrapped))
         var h = rowHeight + CGFloat(lines) * 15 + (a.kind == "permission" ? 50 : 30)
-        if let prompt {
+        if let prompt, AskCard.answerable(a, prompt) {
             if prompt.header != nil { h += 18 }
             for (i, c) in prompt.choices.enumerated() where i != prompt.typeOwn {
                 h += c.detail == nil || c.detail == c.label ? 30 : 44
@@ -194,6 +195,15 @@ enum Rows {
             h += 20
         }
         return h
+    }
+
+    /// On a card, the screen's own text when it was read: hc's message for a permission can be cut short.
+    static func shownAsk(_ a: Agent, _ prompt: Prompt?) -> Ask {
+        guard let prompt else { return Ask(kind: a.kind, message: a.message) }
+        if a.kind != "permission" { return Ask(kind: a.kind, message: prompt.title) }
+        guard let body = prompt.body else { return Ask(kind: a.kind, message: a.message) }
+        let tool = Ask(kind: a.kind, message: a.message).tool
+        return Ask(kind: a.kind, message: tool.map { "approve \($0): \(body)" } ?? body)
     }
 
     static func line(_ a: Agent) -> String {
@@ -332,6 +342,16 @@ struct AgentRow: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Tint.waiting)
+                } else if agent.lane == .yourTurn {
+                    Button { onOpen(agent.address) } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .frame(width: 18, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white.opacity(hovered ? 0.6 : 0.25))
+                    .help("Open in Herdr")
                 } else {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10, weight: .semibold))
@@ -341,6 +361,9 @@ struct AgentRow: View {
             .frame(height: Rows.rowHeight - 12)
             if agent.lane == .needsYou {
                 AskCard(agent: agent, island: island)
+            }
+            if agent.lane == .yourTurn, island.replyingTo == agent.address {
+                MessageBox(agent: agent, island: island)
             }
         }
         .padding(.horizontal, 10)
@@ -353,8 +376,14 @@ struct AgentRow: View {
         }
         .contentShape(RoundedRectangle(cornerRadius: 12))
         .onHover { hovered = $0 }
-        .onTapGesture { if agent.lane != .needsYou { onOpen(agent.address) } }
-        .help(agent.lane == .needsYou ? "" : "Open in Herdr")
+        .onTapGesture {
+            switch agent.lane {
+            case .needsYou: break
+            case .yourTurn: island.replyingTo = island.replyingTo == agent.address ? nil : agent.address
+            default: onOpen(agent.address)
+            }
+        }
+        .help(agent.lane == .needsYou ? "" : agent.lane == .yourTurn ? "Reply" : "Open in Herdr")
     }
 }
 
@@ -422,13 +451,14 @@ struct AskBox: View {
     }
 }
 
-/// A waiting pane's ask, with its own choices as buttons and a reply box when it takes one (PRD rules 10 to 12).
 struct AskCard: View {
     let agent: Agent
     @ObservedObject var island: Island
     @State private var text = ""
     @FocusState private var focused: Bool
     @Environment(\.forShot) private var forShot
+
+    static func answerable(_ a: Agent, _ p: Prompt) -> Bool { a.kind != "auth" && !p.isPlan }
 
     static func takesReply(_ a: Agent, _ p: Prompt) -> Bool {
         p.typeOwn != nil || (a.kind == "permission" && p.numbered)
@@ -439,12 +469,8 @@ struct AskCard: View {
         let progress = island.progress[agent.address]
         let busy = progress == .sending
         VStack(alignment: .leading, spacing: 6) {
-            if let prompt, agent.kind != "permission" {
-                AskBox(ask: Ask(kind: agent.kind, message: prompt.title), header: prompt.header)
-            } else {
-                AskBox(ask: Ask(kind: agent.kind, message: agent.message))
-            }
-            if let prompt {
+            AskBox(ask: Rows.shownAsk(agent, prompt), header: agent.kind == "permission" ? nil : prompt?.header)
+            if let prompt, Self.answerable(agent, prompt) {
                 VStack(spacing: 4) {
                     ForEach(Array(prompt.choices.enumerated()), id: \.offset) { i, c in
                         if i != prompt.typeOwn {
@@ -482,7 +508,8 @@ struct AskCard: View {
                     .onChange(of: focused) { _, f in island.typing = f }
                 }
             } else {
-                Text(agent.kind == "auth" ? "It needs a sign-in: open it to do that." : "Open it to answer this one.")
+                Text(agent.kind == "auth" ? "It needs a sign-in: open it to do that."
+                     : prompt?.isPlan == true ? "A plan to approve: open it to read it all." : "Open it to answer this one.")
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.5))
             }
@@ -542,6 +569,7 @@ struct ChoiceButton: View {
 
 struct ProgressLine: View {
     let progress: Progress?
+    var done = "Answered"
     @Environment(\.forShot) private var forShot
 
     var body: some View {
@@ -556,7 +584,7 @@ struct ProgressLine: View {
                 Text("Sending…").foregroundStyle(.white.opacity(0.6))
             case .sent:
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(Tint.finished)
-                Text("Answered").foregroundStyle(Tint.finished)
+                Text(done).foregroundStyle(Tint.finished)
             case .note(let n):
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tint.waiting)
                 Text(n).foregroundStyle(Tint.waiting.opacity(0.9)).lineLimit(2)
@@ -566,5 +594,46 @@ struct ProgressLine: View {
         }
         .font(.system(size: 11))
         .frame(minHeight: progress == nil ? 0 : 16)
+    }
+}
+
+struct MessageBox: View {
+    let agent: Agent
+    @ObservedObject var island: Island
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let busy = island.progress[agent.address] == .sending
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                TextField("Message \(agent.name)", text: $text, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .lineLimit(1...4)
+                    .focused($focused)
+                    .onSubmit(send)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                    .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(focused ? 0.3 : 0.1), lineWidth: 1))
+                Button(action: send) {
+                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 20))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(text.isEmpty || busy ? .white.opacity(0.25) : Tint.finished)
+                .disabled(text.isEmpty || busy)
+                .help("Send")
+            }
+            ProgressLine(progress: island.progress[agent.address], done: "Sent")
+        }
+        .onAppear { focused = true }
+        .onChange(of: focused) { _, f in island.typing = f }
+    }
+
+    private func send() {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        island.message(agent, text)
+        text = ""
     }
 }

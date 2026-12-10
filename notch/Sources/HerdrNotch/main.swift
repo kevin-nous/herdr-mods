@@ -72,16 +72,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var bag = Set<AnyCancellable>()
 
-    /// One answer, the way a click on a card gives it: a choice's number, or text for the reply box.
     private static func answerOnce(address: String, with answer: String) async -> String {
         let (code, data) = await Tools.run(Tools.hc, ["get", address, "--json"])
-        guard code == 0, let s = PaneStatus.from(data), s.state == "blocked" else { return "not waiting" }
+        guard code == 0, let s = PaneStatus.from(data) else { return "no status" }
+        if s.state == "done" || s.state == "idle" {
+            let agent = Agent(address: address, name: address, machine: nil, place: nil, message: s.message,
+                              state: s.state, kind: nil, since: s.since, isKevins: true, app: "claude-code")
+            return "\(await Answer.message(agent, text: answer))"
+        }
+        guard s.state == "blocked" else { return "not waiting" }
         guard let shown = await Answer.prompt(address) else { return "no dialog on screen" }
         let agent = Agent(address: address, name: address, machine: nil, place: nil, message: s.message,
                           state: s.state, kind: s.message.hasPrefix("approve ") ? "permission" : "question",
                           since: s.since, isKevins: false, app: "claude-code")
         print("shown: \(shown.title) | \(shown.choices.map(\.label).joined(separator: " / ")) | cursor \(shown.cursor)")
-        // --pause: the time a person takes to read the card, for testing an answer given elsewhere meanwhile.
         if CommandLine.arguments.contains("--pause") { try? await Task.sleep(for: .seconds(4)) }
         if let n = Int(answer), let i = shown.choices.firstIndex(where: { $0.number == n }) ?? (n >= 1 && n <= shown.choices.count ? n - 1 : nil) {
             return "\(await Answer.choose(agent, shown: shown, index: i))"
@@ -134,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .closed: size = geometry.closed(island.summary)
         case .peek: size = geometry.peek(island.summary)
         case .open:
-            size = CGSize(width: Geometry.openWidth, height: geometry.openHeight(island.agents, island.prompts))
+            size = CGSize(width: Geometry.openWidth, height: geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo))
         }
         let f = panel.frame
         return NSRect(x: f.midX - size.width / 2 - margin, y: f.maxY - size.height - margin,

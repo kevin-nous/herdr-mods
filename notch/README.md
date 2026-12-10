@@ -17,7 +17,9 @@ MacBook's own screen, or as the same black island under the top edge of a screen
   a box takes a typed reply: your own answer to a question, or "no, do this instead" to a permission. The answer goes
   into that pane through hc. Workers' asks are answered the same way; whoever answers first (you, or the agent that
   started the worker) wins.
-- **Open** on a card, or a click on a row, shows that pane in Herdr.
+- **Reply** to one of your own panes that has finished its turn: click its row for a message box (its arrow opens
+  it in Herdr).
+- **Open** on a card, or a click on any other row, shows that pane in Herdr.
 - It hides while Herdr is in front.
 
 It reads everything from `hc events --json`, `hc machine ls` and `hc read`, answers with `hc keys` and `hc send`, and
@@ -26,7 +28,7 @@ Herdr, hc or Claude Code's settings.
 
 Before any key goes in, it reads the pane again: if it's no longer waiting, or its status or the dialog on its screen
 differs at all from the card you answered, it presses nothing and shows what the pane asks now. An ask it can't read
-(a sign-in, a list of tick boxes) has only Open.
+(a sign-in, a plan to approve, a list of tick boxes) has only Open.
 
 ## Install
 

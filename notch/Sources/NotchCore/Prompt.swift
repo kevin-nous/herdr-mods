@@ -15,23 +15,27 @@ public struct Choice: Equatable, Sendable {
     public let detail: String?
 }
 
-/// The dialog on a blocked Claude Code pane, as read off its screen.
 public struct Prompt: Equatable, Sendable {
     /// The tab line of a question ("Ask · Fruit", "Ask  Colour ✔   Size   Submit"); nil for a permission.
     public let header: String?
-    /// What it asks, as shown above the choices.
     public let title: String
     public let choices: [Choice]
     public let cursor: Int
+    /// A permission's command or file, as boxed between dashed rules above "Do you want to proceed?".
+    public var body: String? = nil
+    /// The "Type something else" box is open for typing (its footer offers "ctrl+g to edit in Vim").
+    public var typing = false
 
     public var numbered: Bool { choices.first?.number != nil }
+
+    /// Claude Code's plan approval ends with "No, keep planning".
+    public var isPlan: Bool { choices.contains { $0.label.lowercased().contains("keep planning") } }
 
     /// The choice that opens a box to type into ("Type something else").
     public var typeOwn: Int? {
         choices.firstIndex { $0.label.lowercased().hasPrefix("type something") }
     }
 
-    /// The keys that pick a choice. A numbered list takes its digit; an unnumbered one is walked with the arrows.
     public func keys(for index: Int) -> [String]? {
         guard choices.indices.contains(index) else { return nil }
         if let n = choices[index].number { return n < 10 ? [String(n)] : nil }
@@ -46,7 +50,20 @@ public struct Prompt: Equatable, Sendable {
         else { return nil }
         let start = (lines[..<footer].lastIndex(where: isRule) ?? -1) + 1
         let region = Array(lines[start..<footer])
-        return numberedPrompt(region) ?? plainPrompt(region)
+        guard var prompt = numberedPrompt(region) ?? plainPrompt(region) else { return nil }
+        prompt.typing = lines[footer].lowercased().contains("edit in vim")
+        if start >= 2, isDashed(lines[start - 1]),
+           let open = lines[..<(start - 1)].lastIndex(where: isDashed) {
+            let boxed = lines[(open + 1)..<(start - 1)].map { $0.trimmingCharacters(in: .whitespaces) }
+            let text = boxed.drop { $0.isEmpty }.reversed().drop { $0.isEmpty }.reversed().joined(separator: "\n")
+            if !text.isEmpty { prompt.body = text }
+        }
+        return prompt
+    }
+
+    private static func isDashed(_ line: String) -> Bool {
+        let t = line.trimmingCharacters(in: .whitespaces)
+        return t.count > 8 && t.allSatisfy { $0 == "╌" }
     }
 
     private static func isRule(_ line: String) -> Bool {
@@ -157,7 +174,6 @@ public struct Prompt: Equatable, Sendable {
     }
 }
 
-/// A pane's status as `hc get --json` gives it.
 public struct PaneStatus: Equatable, Sendable {
     public let state: String
     public let message: String
@@ -177,13 +193,11 @@ public struct PaneStatus: Equatable, Sendable {
                           since: (top["status_ms"] as? NSNumber)?.doubleValue)
     }
 
-    /// The screen text out of `hc read --json`.
     public static func screen(_ data: Data) -> String? {
         (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["text"] as? String
     }
 }
 
-/// Whether the pane still shows what the person answered, read fresh just before the keys go in.
 public enum Guard {
     public enum Verdict: Equatable { case go, changed(String) }
 
@@ -191,7 +205,7 @@ public enum Guard {
                              now: PaneStatus?, screen: String?) -> Verdict {
         guard let now else { return .changed("hc didn't answer") }
         guard now.state == "blocked" else { return .changed("it isn't waiting any more") }
-        guard now.since == since, now.message == message else { return .changed("it's asking something new") }
+        guard let since, now.since == since, now.message == message else { return .changed("it's asking something new") }
         guard let screen, let fresh = Prompt.parse(screen: screen) else { return .changed("its question isn't on screen") }
         guard fresh == shown else { return .changed("its question has moved on") }
         return .go

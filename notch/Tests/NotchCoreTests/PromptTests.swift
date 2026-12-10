@@ -21,7 +21,24 @@ final class PromptTests: XCTestCase {
             XCTAssertEqual(p.keys(for: 0), ["1"])
             XCTAssertEqual(p.keys(for: 3), ["4"])
             XCTAssertNil(p.typeOwn)
+            XCTAssertFalse(p.isPlan)
         }
+        XCTAssertEqual(try Prompt.parse(screen: screen("permission"))?.body, "touch /tmp/scratch/zz-test-p/x && echo done")
+        XCTAssertEqual(try Prompt.parse(screen: screen("permission-mini"))?.body, "touch /tmp/zz-notch-test && echo done")
+        XCTAssertNil(try Prompt.parse(screen: screen("question"))?.body)
+    }
+
+    func testPlanApproval() {
+        let s = """
+         Would you like to proceed?
+
+         ❯ 1. Yes, and auto-accept edits
+           2. Yes, and manually approve edits
+           3. No, keep planning
+
+         ctrl+g to edit in Vim · esc to cancel
+        """
+        XCTAssertEqual(Prompt.parse(screen: s)?.isPlan, true)
     }
 
     func testQuestion() throws {
@@ -59,6 +76,8 @@ final class PromptTests: XCTestCase {
 
     func testCursorMovedIsADifferentPrompt() throws {
         let typing = try XCTUnwrap(Prompt.parse(screen: screen("typing")))
+        XCTAssertTrue(typing.typing)
+        XCTAssertFalse(try XCTUnwrap(Prompt.parse(screen: screen("question"))).typing)
         XCTAssertEqual(typing.cursor, 2)
         XCTAssertEqual(typing.typeOwn, 2)
         XCTAssertEqual(typing.choices.map(\.number), [1, 2, 3])
@@ -67,7 +86,6 @@ final class PromptTests: XCTestCase {
     func testNoDialog() throws {
         XCTAssertNil(Prompt.parse(screen: try screen("idle")))
         XCTAssertNil(Prompt.parse(screen: ""))
-        // A dialog that has scrolled up, with the input box below it, isn't the live one.
         let stale = try screen("permission") + "\n❯ \n  ⏵⏵ auto mode on (shift+tab to cycle)\n"
         XCTAssertNil(Prompt.parse(screen: stale))
     }
@@ -89,7 +107,6 @@ final class PromptTests: XCTestCase {
         let blocked = PaneStatus(state: "blocked", message: msg, since: 100)
         let same = try screen("two-questions")
         XCTAssertEqual(Guard.check(shown: shown, since: 100, message: msg, now: blocked, screen: same), .go)
-        // The first question was answered elsewhere: same status, next question on screen.
         let moved = try screen("two-questions-second")
         XCTAssertNotEqual(Guard.check(shown: shown, since: 100, message: msg, now: blocked, screen: moved), .go)
         XCTAssertNotEqual(Guard.check(shown: shown, since: 100, message: msg,
@@ -97,6 +114,8 @@ final class PromptTests: XCTestCase {
         XCTAssertNotEqual(Guard.check(shown: shown, since: 100, message: msg,
                                       now: PaneStatus(state: "blocked", message: msg, since: 102), screen: same), .go)
         XCTAssertNotEqual(Guard.check(shown: shown, since: 100, message: msg, now: nil, screen: same), .go)
+        XCTAssertNotEqual(Guard.check(shown: shown, since: nil, message: msg,
+                                      now: PaneStatus(state: "blocked", message: msg, since: nil), screen: same), .go)
         XCTAssertNotEqual(Guard.check(shown: shown, since: 100, message: msg, now: blocked, screen: nil), .go)
     }
 

@@ -22,11 +22,10 @@ final class Island: ObservableObject {
     @Published private(set) var feedDown = false
     @Published private(set) var onTop: String?
     @Published private(set) var clock = Date()
-    /// The dialog on each waiting pane, read off its screen; missing until read, or when it couldn't be read.
     @Published private(set) var prompts: [String: Prompt] = [:]
     @Published private(set) var progress: [String: Progress] = [:]
-    /// Typing in a reply box: the island stays open when the pointer leaves.
     @Published var typing = false
+    @Published var replyingTo: String?
 
     var holding: Bool { typing || progress.values.contains(.sending) }
 
@@ -36,6 +35,9 @@ final class Island: ObservableObject {
     private var seeded = false
     private var peekEnds: DispatchWorkItem?
     private var readAt: [String: String] = [:]
+    /// The ask (address@since) and dialog each progress line belongs to.
+    private var progressFor: [String: (String, Prompt?)] = [:]
+    private var refresher: Task<Void, Never>?
     private var reading: Set<String> = []
     private let fixture: [String]?
 
@@ -102,13 +104,19 @@ final class Island: ObservableObject {
         if case .peek(let address) = mode, agent(address)?.lane != .needsYou { setMode(.closed) }
         for a in asks { readPrompt(a) }
         prompts = prompts.filter { k, _ in asks.contains { $0.address == k } }
-        progress = progress.filter { k, _ in asks.contains { $0.address == k } }
+        if let r = replyingTo, agent(r)?.lane != .yourTurn, progress[r] != .sending { replyingTo = nil }
+        for (address, p) in progress where p != .sending {
+            if let a = agent(address), progressFor[address]?.0 == Self.key(a) { continue }
+            progress[address] = nil
+            progressFor[address] = nil
+        }
         // Auto mode shows a permission for under a second while it decides; only peek at one that stays.
         if let first = fresh.first, fixture == nil {
             let key = "\(first.address)@\(first.since ?? 0)"
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                 MainActor.assumeIsolated {
-                    guard let self, self.seenAsks.contains(key), self.mode != .open, !self.herdrInFront else { return }
+                    guard let self, let now = self.agent(first.address), now.lane == .needsYou, Self.key(now) == key,
+                          self.mode != .open, !self.herdrInFront else { return }
                     self.peek(first.address)
                 }
             }
@@ -117,22 +125,30 @@ final class Island: ObservableObject {
         }
     }
 
-    /// Reads a waiting pane's dialog once per ask, and again when asked to (`force`).
+    static func key(_ a: Agent) -> String { "\(a.address)@\(a.since ?? 0)" }
+
     func readPrompt(_ a: Agent, force: Bool = false) {
         guard fixture == nil else { return }
-        let key = "\(a.address)@\(a.since ?? 0)"
+        let key = Self.key(a)
         guard force || readAt[a.address] != key, !reading.contains(a.address) else { return }
         reading.insert(a.address)
         readAt[a.address] = key
         Task {
             let p = await Answer.prompt(a.address)
             reading.remove(a.address)
-            guard agent(a.address)?.lane == .needsYou else { return }
-            prompts[a.address] = p
+            guard let now = agent(a.address), now.lane == .needsYou else { return }
+            guard Self.key(now) == key else {
+                readPrompt(now, force: true)
+                return
+            }
+            if p != nil || prompts[a.address] == nil { prompts[a.address] = p }
+            if progress[a.address] == .sent, p != progressFor[a.address]?.1 {
+                progress[a.address] = nil
+                progressFor[a.address] = nil
+            }
         }
     }
 
-    /// A preview file can carry a waiting pane's screen: {"notch_screen": {"address": …, "text": …}}.
     private func fixtureScreen(_ line: String) -> (String, String)? {
         guard line.contains("\"notch_screen\""),
               let top = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
@@ -142,31 +158,44 @@ final class Island: ObservableObject {
         return (address, text)
     }
 
-    /// For screenshots of the answering states.
     func show(_ p: Progress, for address: String) { progress[address] = p }
 
-    func choose(_ a: Agent, _ index: Int) {
-        guard let shown = prompts[a.address], progress[a.address] != .sending else { return }
+    private func start(_ a: Agent, _ shown: Prompt?) -> Bool {
+        guard progress[a.address] != .sending else { return false }
         progress[a.address] = .sending
+        progressFor[a.address] = (Self.key(a), shown)
+        return true
+    }
+
+    func choose(_ a: Agent, _ index: Int) {
+        guard let shown = prompts[a.address], start(a, shown) else { return }
         Task {
             finish(a, await Answer.choose(a, shown: shown, index: index))
         }
     }
 
     func reply(_ a: Agent, _ text: String) {
-        guard let shown = prompts[a.address], progress[a.address] != .sending else { return }
-        progress[a.address] = .sending
+        guard let shown = prompts[a.address], start(a, shown) else { return }
         Task {
             finish(a, await Answer.reply(a, shown: shown, text: text))
+        }
+    }
+
+    func message(_ a: Agent, _ text: String) {
+        guard start(a, nil) else { return }
+        Task {
+            finish(a, await Answer.message(a, text: text))
         }
     }
 
     private func finish(_ a: Agent, _ outcome: Outcome) {
         log("answer \(a.address): \(outcome)")
         switch outcome {
-        case .sent: progress[a.address] = .sent
+        case .sent:
+            progress[a.address] = .sent
+            if let now = agent(a.address), now.lane == .needsYou { readPrompt(now, force: true) }
         case .changed(let why):
-            progress[a.address] = .note("Not sent: \(why). Here's what it shows now.")
+            progress[a.address] = .note("This changed (answered somewhere else?): \(why). Nothing was sent.")
             if let now = agent(a.address), now.lane == .needsYou { readPrompt(now, force: true) }
         case .failed(let why): progress[a.address] = .note("Not sure it went in: \(why).")
         }
@@ -174,9 +203,9 @@ final class Island: ObservableObject {
 
     /// While open, re-read every waiting pane now and then: a question can move on without its status changing.
     private func refreshWhileOpen() {
-        guard fixture == nil else { return }
-        Task {
-            while mode == .open {
+        guard fixture == nil, refresher == nil else { return }
+        refresher = Task {
+            while !Task.isCancelled && mode == .open {
                 for a in agents where a.lane == .needsYou && progress[a.address] != .sending { readPrompt(a, force: true) }
                 try? await Task.sleep(for: .seconds(3))
             }
@@ -216,11 +245,16 @@ final class Island: ObservableObject {
     }
     func close() {
         typing = false
+        replyingTo = nil
         setMode(.closed)
     }
 
     private func setMode(_ m: Mode) {
         guard m != mode else { return }
+        if m != .open {
+            refresher?.cancel()
+            refresher = nil
+        }
         let growing: Bool
         switch (mode, m) {
         case (_, .open): growing = true
