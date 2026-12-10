@@ -6,6 +6,7 @@ import SwiftUI
 struct Geometry: Equatable {
     var notch: CGSize
     var hasNotch: Bool
+    var screen = CGSize(width: 1440, height: 900)
 
     static let wing: CGFloat = 36
     static let openWidth: CGFloat = 560
@@ -33,16 +34,18 @@ struct Geometry: Equatable {
         CGSize(width: max(Geometry.peekWidth, closed(s).width), height: notch.height + Geometry.peekRow)
     }
 
-    static let window = CGSize(width: openWidth + 40, height: openMaxHeight + 30)
+    /// The open island while it shows a pane live, as big as the screen comfortably allows.
+    var live: CGSize { CGSize(width: min(1280, screen.width - 160), height: min(920, screen.height - 60)) }
+    var window: CGSize { CGSize(width: max(Geometry.openWidth, live.width) + 40, height: max(Geometry.openMaxHeight, live.height) + 30) }
 
     static func of(_ screen: NSScreen) -> Geometry {
         let top = screen.safeAreaInsets.top
         if top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
             let width = screen.frame.width - left.width - right.width
-            return Geometry(notch: CGSize(width: width.rounded(), height: top), hasNotch: true)
+            return Geometry(notch: CGSize(width: width.rounded(), height: top), hasNotch: true, screen: screen.frame.size)
         }
         let bar = max(24, screen.frame.maxY - screen.visibleFrame.maxY)
-        return Geometry(notch: CGSize(width: 190, height: bar), hasNotch: false)
+        return Geometry(notch: CGSize(width: 190, height: bar), hasNotch: false, screen: screen.frame.size)
     }
 }
 
@@ -70,12 +73,13 @@ struct IslandView: View {
         switch island.mode {
         case .closed: return geometry.closed(island.summary)
         case .peek: return geometry.peek(island.summary)
+        case .open where island.watching != nil: return geometry.live
         case .open: return CGSize(width: Geometry.openWidth, height: openHeight)
         }
     }
 
     var openHeight: CGFloat {
-        geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo,
+        return geometry.openHeight(island.agents, island.prompts, replyingTo: island.replyingTo,
                             notices: island.recentNotices.count)
     }
 
@@ -91,8 +95,13 @@ struct IslandView: View {
             }
             .transition(.opacity)
         case .open:
-            OpenList(island: island, notch: geometry.notch, onOpen: onOpen)
-                .transition(.opacity.animation(Motion.content.delay(0.08)))
+            if let w = island.watching {
+                LivePanel(island: island, address: w, notch: geometry.notch, width: geometry.live.width, onOpen: onOpen)
+                    .transition(.identity)
+            } else {
+                OpenList(island: island, notch: geometry.notch, onOpen: onOpen)
+                    .transition(.opacity.animation(Motion.content.delay(0.08)))
+            }
         }
     }
 }
@@ -351,6 +360,15 @@ struct AgentRow: View {
                 Text(age(since: agent.since, now: now.timeIntervalSince1970 * 1000))
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
                     .foregroundStyle(agent.lane == .idle ? p.ink(0.4) : tint)
+                Button { island.watch(agent.address) } label: {
+                    Image(systemName: "terminal")
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(width: 22, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(p.ink(hovered ? 0.75 : 0.45))
+                .help("Watch live and type here")
                 if agent.lane == .needsYou {
                     Button { onOpen(agent.address) } label: {
                         Label("Open", systemImage: "arrow.up.forward.app")
@@ -399,10 +417,10 @@ struct AgentRow: View {
             switch agent.lane {
             case .needsYou: break
             case .yourTurn: island.replyingTo = agent.address
-            default: onOpen(agent.address)
+            default: island.watch(agent.address)
             }
         }
-        .help(agent.lane == .needsYou ? "" : agent.lane == .yourTurn ? "Reply" : "Open in Herdr")
+        .help(agent.lane == .needsYou ? "" : agent.lane == .yourTurn ? "Reply" : "Watch live")
     }
 }
 

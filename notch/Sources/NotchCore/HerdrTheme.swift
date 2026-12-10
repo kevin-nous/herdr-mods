@@ -62,6 +62,13 @@ public struct HerdrTheme: Equatable, Sendable {
         return themes[dark ? "dark" : "light"] as? String
     }
 
+    /// Herdr's terminal text: 14 pt times the person's zoom (`herdr-app status` shows 19.6 at zoom 1.4).
+    public static func terminalFontSize(settings: Data) -> Double {
+        let s = (try? JSONSerialization.jsonObject(with: settings)) as? [String: Any]
+        let zoom = (s?["zoom"] as? Double).map { min(3, max(0.5, $0)) } ?? 1
+        return (14 * zoom * 10).rounded() / 10
+    }
+
     public static func parse(name: String, data: Data) -> HerdrTheme? {
         guard let t = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         var colors: [String: RGB] = [:]

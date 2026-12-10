@@ -80,9 +80,9 @@ enum Shots {
                 .frame(height: geometry.notch.height)
                 .background(dark ? Color.black.opacity(0.35) : Color.white.opacity(0.55))
                 ThemedIsland(island: island, theme: theme, geometry: geometry, onOpen: { _ in })
-                    .frame(width: Geometry.window.width, height: Geometry.window.height)
+                    .frame(width: geometry.window.width, height: geometry.window.height)
             }
-            .frame(width: 1100, height: island.mode == .open ? Geometry.window.height + 20 : 110, alignment: .top)
+            .frame(width: 1100, height: island.mode == .open ? geometry.window.height + 20 : 110, alignment: .top)
             .clipped()
             .environment(\.colorScheme, dark ? .dark : .light)
             .environment(\.forShot, true)

@@ -17,6 +17,8 @@ struct Palette: Equatable {
     var idle: Color
     var tags: [Color]
     var dark: Bool
+    var term: TermColors? = nil
+    var fontSize: CGFloat = 14
 
     static let island = Palette(fill: .black, inkColor: .white, accent: Color(red: 0.42, green: 0.64, blue: 1.0),
                                 waiting: Tint.waiting, onWaiting: .black, working: Tint.claude, codex: Tint.codex,
@@ -53,6 +55,9 @@ struct Palette: Equatable {
         idle = Color(t.colors["idle"] ?? t.colors["dim"] ?? ink).opacity(t.colors["idle"] == nil ? 0.6 : 1)
         let hues = t.tagHues.map(Color.init)
         tags = hues.isEmpty ? Tint.palette : hues
+        if let bg = t.background {
+            term = TermColors(ansi: t.ansi, background: bg, foreground: t.foreground ?? ink)
+        }
     }
 
     func ink(_ strength: Double) -> Color { inkColor.opacity(HerdrTheme.strength(strength, dark: dark)) }
@@ -132,6 +137,7 @@ final class Theme: ObservableObject {
 
     private var settingsStamp = ""
     private var chosen: String?
+    private var fontSize: CGFloat = 14
 
     private func load() {
         let settingsURL = home.appendingPathComponent("settings.json")
@@ -139,7 +145,9 @@ final class Theme: ObservableObject {
         let seen = "\(modified(settingsURL))|\(macIsDark)"
         if seen != settingsStamp {
             settingsStamp = seen
-            chosen = (try? Data(contentsOf: settingsURL)).flatMap { HerdrTheme.chosen(settings: $0, macIsDark: macIsDark) }
+            let data = try? Data(contentsOf: settingsURL)
+            chosen = data.flatMap { HerdrTheme.chosen(settings: $0, macIsDark: macIsDark) }
+            fontSize = CGFloat(data.map(HerdrTheme.terminalFontSize) ?? 14)
         }
         guard let name = chosen else {
             if stamp != "none" { log("look: Herdr's settings name no theme, so the black island") }
@@ -156,7 +164,7 @@ final class Theme: ObservableObject {
         }
         guard let theme = HerdrTheme.parse(name: name, data: data) else {
             // Herdr may be part-way through writing it: keep the look, and read it again when it changes.
-            stamp = now
+            set(palette, stamp: now)
             log("look: Herdr's theme \(name) doesn't read; keeping the last look")
             return
         }
@@ -165,6 +173,8 @@ final class Theme: ObservableObject {
     }
 
     private func set(_ p: Palette, stamp: String) {
+        var p = p
+        p.fontSize = fontSize
         self.stamp = stamp
         if palette != p { palette = p }
     }
