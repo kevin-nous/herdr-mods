@@ -28,6 +28,14 @@ final class PromptTests: XCTestCase {
         XCTAssertNil(try Prompt.parse(screen: screen("question"))?.body)
     }
 
+    func testLongCommandIsNotOffered() throws {
+        let perm = try screen("permission")
+        let long = (1...45).map { "  line \($0)" }.joined(separator: "\n")
+        let tall = perm.replacingOccurrences(of: " touch /tmp/scratch/zz-test-p/x && echo done", with: long)
+        XCTAssertNotEqual(tall, perm)
+        XCTAssertNil(Prompt.parse(screen: tall))
+    }
+
     func testPlanApproval() {
         let s = """
          Would you like to proceed?

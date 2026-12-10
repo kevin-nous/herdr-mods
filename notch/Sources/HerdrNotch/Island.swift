@@ -198,7 +198,7 @@ final class Island: ObservableObject {
     private func finish(_ a: Agent, _ outcome: Outcome) {
         log("answer \(a.address): \(outcome)")
         guard progressFor[a.address]?.0 == Self.key(a) else { return }
-        if let now = agent(a.address), Self.key(now) != Self.key(a), outcome != .sent {
+        if let now = agent(a.address), Self.key(now) != Self.key(a) {
             progress[a.address] = nil
             progressFor[a.address] = nil
             return
