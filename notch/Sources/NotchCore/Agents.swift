@@ -130,8 +130,10 @@ public struct Board: Sendable {
             var t = fields
             t["address"] = .string(address)
             terminals[address] = t
+            statusCount[address, default: 0] += 1
         case "removed":
             terminals[address] = nil
+            statusCount[address, default: 0] += 1
         case "finished":
             var t = terminals[address] ?? ["address": .string(address)]
             for (k, v) in fields { t[k] = v }

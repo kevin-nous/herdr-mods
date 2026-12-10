@@ -59,6 +59,14 @@ final class AgentsTests: XCTestCase {
             .replacingOccurrences(of: "\"status_ms\":1000", with: "\"status_ms\":null")], seq: 20))
         XCTAssertFalse(board.fillSince("mini/t1", 7000, version: second))
         XCTAssertTrue(board.fillSince("mini/t1", 7000, version: board.version("mini/t1")))
+        // A pane only ever seen in snapshots: a fetch begun before the next one is dropped too.
+        let quiet = terminal("mini/t2", state: "blocked", kind: "permission", msg: "approve Bash: ls")
+            .replacingOccurrences(of: "\"status_ms\":1000", with: "\"status_ms\":null")
+        board.apply(line: snapshot([quiet], seq: 30))
+        let before = board.version("mini/t2")
+        board.apply(line: snapshot([quiet], seq: 31))
+        XCTAssertFalse(board.fillSince("mini/t2", 8000, version: before))
+        XCTAssertTrue(board.fillSince("mini/t2", 8000, version: board.version("mini/t2")))
     }
 
     func testSnapshotKeepsOnlyLiveAgentsInIslandOrder() {

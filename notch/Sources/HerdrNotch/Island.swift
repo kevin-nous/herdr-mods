@@ -45,7 +45,7 @@ final class Island: ObservableObject {
     private var peekEnds: DispatchWorkItem?
     private var readAt: [String: String] = [:]
     private var promptFor: [String: String] = [:]
-    private var timing: [String: (status: String, at: Date)] = [:]
+    private var timing: [String: (status: String, at: Date, tries: Int)] = [:]
     /// The ask (address@since) and dialog each progress line belongs to.
     private var progressFor: [String: (String, Prompt?)] = [:]
     private var refresher: Task<Void, Never>?
@@ -192,24 +192,22 @@ final class Island: ObservableObject {
         timing = timing.filter { k, _ in agents.contains { $0.address == k } }
         for a in agents where a.since == nil {
             let status = "\(a.state)|\(a.message)"
-            if let t = timing[a.address], t.status == status, Date().timeIntervalSince(t.at) < 10 { continue }
-            timing[a.address] = (status, Date())
+            var tries = 0
+            if let t = timing[a.address], t.status == status {
+                if Date().timeIntervalSince(t.at) < 10 || t.tries >= 6 { continue }
+                tries = t.tries
+            }
+            timing[a.address] = (status, Date(), tries + 1)
             let version = board.version(a.address)
             Task {
                 guard let s = await Answer.status(a.address), let since = s.since else {
-                    log("no status time for \(a.address) from hc get; trying again in 10 s")
-                    try? await Task.sleep(for: .seconds(10))
-                    timing[a.address] = nil
-                    fillTimes()
+                    await again(a.address, status, "hc get gave none")
                     return
                 }
                 guard let now = agent(a.address), now.since == nil, s.state == now.state, s.message == now.message,
                       board.fillSince(a.address, since, version: version)
                 else {
-                    // The pane moved on while hc answered: ask again for its new status, no sooner than 10 s.
-                    try? await Task.sleep(for: .seconds(10))
-                    timing[a.address] = nil
-                    fillTimes()
+                    await again(a.address, status, "it moved on while hc answered")
                     return
                 }
                 seenAsks.remove(Self.key(now))
@@ -219,6 +217,18 @@ final class Island: ObservableObject {
                 if let filled = agent(a.address), filled.lane == .needsYou { readPrompt(filled) }
             }
         }
+    }
+
+    /// One more try after 10 s, at most six for one status, unless a try for a newer status has begun.
+    private func again(_ address: String, _ status: String, _ why: String) async {
+        log("no status time for \(address): \(why)")
+        try? await Task.sleep(for: .seconds(10))
+        guard let t = timing[address], t.status == status else { return }
+        if t.tries >= 6 {
+            log("no status time for \(address) after 6 tries; waiting for its next change")
+            return
+        }
+        fillTimes()
     }
 
     func choose(_ a: Agent, _ index: Int) {
