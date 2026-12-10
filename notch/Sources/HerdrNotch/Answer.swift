@@ -102,10 +102,10 @@ enum Answer {
             if let after = await screen(agent.address), Refusal.took(before: before, after: after) { refused = true; break }
         }
         guard refused else { return .failed("Esc went in, but it didn't show the no, so the reply wasn't sent") }
-        guard let now = await status(agent.address), now.state == "idle" || now.state == "done" else {
+        guard let now = await status(agent.address), now.state == "idle" else {
             return .failed("it said no, then moved on before the reply went in")
         }
-        return await send(agent.address, text, idle: now.state == "idle")
+        return await send(agent.address, text, idle: true)
             ? .sent : .failed("it said no, but the reply didn't go in")
     }
 

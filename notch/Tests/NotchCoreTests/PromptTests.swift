@@ -39,6 +39,8 @@ final class PromptTests: XCTestCase {
         let old = refusal + String(repeating: "⏺ more output\n", count: 20)
         XCTAssertFalse(Refusal.took(before: old + dialog, after: old + box))
         XCTAssertTrue(Refusal.took(before: old + dialog, after: old + refusal + box))
+        // Allowed somewhere else: the command ran, so no new refusal line.
+        XCTAssertFalse(Refusal.took(before: old + dialog, after: old + "⏺ Bash(touch x)\n  ⎿  done\n" + box))
         // Still showing the dialog: not refused yet.
         XCTAssertFalse(Refusal.took(before: dialog, after: refusal + dialog))
     }

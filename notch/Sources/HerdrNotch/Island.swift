@@ -210,8 +210,12 @@ final class Island: ObservableObject {
         if agent(a.address).map({ Self.key($0) != Self.key(a) }) ?? true {
             progress[a.address] = nil
             progressFor[a.address] = nil
-            if case .failed(let why) = outcome {
-                var note = "\(a.name): \(why)."
+            let lost: String? = switch outcome {
+            case .sent: nil
+            case .failed(let why): "\(a.name): \(why)."
+            case .changed(let why): text?.isEmpty == false ? "\(a.name): \(why), so nothing was sent." : nil
+            }
+            if var note = lost {
                 if let text, !text.isEmpty {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
