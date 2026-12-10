@@ -22,7 +22,7 @@ struct LiveTerminal: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(onEnd: onEnd) }
 
     func makeNSView(context: Context) -> LocalProcessTerminalView {
-        let v = LocalProcessTerminalView(frame: CGRect(x: 0, y: 0, width: 480, height: 400))
+        let v = FocusedTerminalView(frame: CGRect(x: 0, y: 0, width: 480, height: 400))
         v.processDelegate = context.coordinator
         v.font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
         v.optionAsMetaKey = true
@@ -30,11 +30,8 @@ struct LiveTerminal: NSViewRepresentable {
         let env = Tools.environment.merging(["TERM": "xterm-256color", "COLORTERM": "truecolor"]) { _, new in new }
         v.startProcess(executable: Tools.hc, args: ["attach", address], environment: env.map { "\($0.key)=\($0.value)" })
         context.coordinator.view = v
+        Coordinator.live.add(context.coordinator)
         log("live: attached to \(address)")
-        DispatchQueue.main.async {
-            v.window?.makeKey()
-            v.window?.makeFirstResponder(v)
-        }
         return v
     }
 
@@ -63,6 +60,13 @@ struct LiveTerminal: NSViewRepresentable {
     }
 
     final class Coordinator: NSObject, LocalProcessTerminalViewDelegate {
+        /// Every attach still open, so leaving the live view detaches without waiting for SwiftUI to drop it.
+        @MainActor static var live = NSHashTable<Coordinator>.weakObjects()
+
+        @MainActor static func detachAll() {
+            for c in live.allObjects { c.detach() }
+        }
+
         var onEnd: () -> Void
         weak var view: LocalProcessTerminalView?
         var painted: TermColors?
@@ -91,6 +95,16 @@ struct LiveTerminal: NSViewRepresentable {
     }
 }
 
+/// Takes the keyboard as soon as it is in the island's window.
+final class FocusedTerminalView: LocalProcessTerminalView {
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let w = window else { return }
+        w.makeKey()
+        w.makeFirstResponder(self)
+    }
+}
+
 /// The open island showing one agent live, with a way back to the list and on to Herdr.
 struct LivePanel: View {
     @Environment(\.palette) private var p
@@ -111,7 +125,7 @@ struct LivePanel: View {
                 .foregroundStyle(p.ink(0.85))
                 .frame(width: side, alignment: .leading)
                 Color.clear.frame(width: notch.width)
-                Button { onOpen(address) } label: {
+                Button { island.watch(nil); onOpen(address) } label: {
                     Label("Open in Herdr", systemImage: "arrow.up.forward.app")
                         .font(.system(size: 11.5, weight: .semibold))
                 }
@@ -130,7 +144,8 @@ struct LivePanel: View {
                 }
                 .padding(.horizontal, 4)
             }
-            LiveTerminal(address: address, colors: p.term) { island.watch(nil) }
+            LiveTerminal(address: address, colors: p.term) { if island.watching == address { island.watch(nil) } }
+                .id(address)
                 .padding(6)
                 .background(p.term.map { Color($0.background) } ?? .black, in: RoundedRectangle(cornerRadius: 10))
                 .padding(.bottom, 12)

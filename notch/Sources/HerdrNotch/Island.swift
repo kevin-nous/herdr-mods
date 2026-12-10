@@ -26,8 +26,9 @@ final class Island: ObservableObject {
     @Published private(set) var progress: [String: Progress] = [:]
     @Published var typing = false
     @Published var replyingTo: String?
-    /// The agent shown live in the open island.
-    @Published private(set) var watching: String?
+    @Published private(set) var watching: String? {
+        didSet { if oldValue != nil, watching != oldValue { LiveTerminal.Coordinator.detachAll() } }
+    }
     struct Notice: Identifiable, Equatable {
         let id = UUID()
         let at: Date
@@ -81,6 +82,7 @@ final class Island: ObservableObject {
     private func frontChanged(_ app: NSRunningApplication?) {
         if app?.bundleIdentifier == Bundle.main.bundleIdentifier { return }
         herdrInFront = app?.bundleIdentifier == Herdr.bundleID
+        if herdrInFront, watching != nil { log("live: Herdr came to the front, so the live view closes") }
         if herdrInFront { setMode(.closed) }
     }
 
