@@ -2,22 +2,31 @@
 
 ![Closed, and peeking at a new ask](../shots/notch-closed-light.png)
 ![Open: every agent, the ones asking for you first](../shots/notch-open-dark.png)
+![Answering from the island](../shots/notch-answering-dark.png)
 
 A small Mac app that shows your Herdr agents at the top of the screen while you're in another app: on the notch of a
 MacBook's own screen, or as the same black island under the top edge of a screen without one.
 
 - **Closed**, it shows a ! and how many agents are asking for you, or a turning ring and how many are working.
 - **A new ask** widens it for a few seconds with the pane's name and what it asks. No sound, and it never takes the
-  keyboard.
+  keyboard unless you click into a reply box.
 - **Open** (hover or click), it lists every agent on this Mac and on machines hc has added (tagged with the machine's
   name): asking for you, then working, then your turn (your own panes that finished), then idle. Your own panes (no
   parent) come before workers. An agent asking for you shows the whole command or question.
+- **Answer** on its card: the ask's own choices are buttons (the same ones, in the same order, as in the pane), and
+  a box takes a typed reply: your own answer to a question, or "no, do this instead" to a permission. The answer goes
+  into that pane through hc. Workers' asks are answered the same way; whoever answers first (you, or the agent that
+  started the worker) wins.
 - **Open** on a card, or a click on a row, shows that pane in Herdr.
 - It hides while Herdr is in front.
 
-It reads everything from `hc events --json` and `hc machine ls`, and runs `herdr-app do pane.focus` (or
-`terminal.peek` for a sub-agent without a pane) for Open. It changes nothing in Herdr, hc or Claude Code. This version
-answers nothing: that comes next.
+It reads everything from `hc events --json`, `hc machine ls` and `hc read`, answers with `hc keys` and `hc send`, and
+runs `herdr-app do pane.focus` (or `terminal.peek` for a sub-agent without a pane) for Open. It changes nothing in
+Herdr, hc or Claude Code's settings.
+
+Before any key goes in, it reads the pane again: if it's no longer waiting, or its status or the dialog on its screen
+differs at all from the card you answered, it presses nothing and shows what the pane asks now. An ask it can't read
+(a sign-in, a list of tick boxes) has only Open.
 
 ## Install
 
@@ -35,6 +44,8 @@ It needs Swift (Xcode or `xcode-select --install`), macOS 14 or later, and hc at
 cd notch
 swift test                                              # the feed, the states and the order
 swift run HerdrNotch --fixture preview/agents.jsonl     # the island with made-up agents instead of hc's
+swift run HerdrNotch --answer t7 2                   # answer a real waiting pane as a click would: a choice's number,
+                                                    # or text for the reply box (--pause waits 4 s after reading it)
 swift run HerdrNotch --fixture preview/agents.jsonl --shot ../shots/tmp   # closed, peek and open as PNGs, light and dark (shots/notch-*.png are crops of these)
 ```
 

@@ -41,6 +41,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let args = CommandLine.arguments
         let fixture = value(after: "--fixture", in: args).flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
             .map { $0.split(separator: "\n").map(String.init) }
+        if let i = args.firstIndex(of: "--answer"), i + 2 < args.count {
+            Task {
+                print(await Self.answerOnce(address: args[i + 1], with: args[i + 2]))
+                NSApp.terminate(nil)
+            }
+            return
+        }
         if let dir = value(after: "--shot", in: args) {
             Shots.save(to: dir, fixture: fixture ?? [])
             NSApp.terminate(nil)
@@ -57,9 +64,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         island.$herdrInFront.receive(on: RunLoop.main).sink { [weak self] inFront in
             self?.setVisible(!inFront)
         }.store(in: &bag)
+        // A closed island must hand the keyboard back, or typing in the app in front would land nowhere.
+        island.$mode.receive(on: RunLoop.main).sink { [weak self] mode in
+            if mode != .open, self?.panel.isKeyWindow == true { self?.panel.resignKey() }
+        }.store(in: &bag)
     }
 
     private var bag = Set<AnyCancellable>()
+
+    /// One answer, the way a click on a card gives it: a choice's number, or text for the reply box.
+    private static func answerOnce(address: String, with answer: String) async -> String {
+        let (code, data) = await Tools.run(Tools.hc, ["get", address, "--json"])
+        guard code == 0, let s = PaneStatus.from(data), s.state == "blocked" else { return "not waiting" }
+        guard let shown = await Answer.prompt(address) else { return "no dialog on screen" }
+        let agent = Agent(address: address, name: address, machine: nil, place: nil, message: s.message,
+                          state: s.state, kind: s.message.hasPrefix("approve ") ? "permission" : "question",
+                          since: s.since, isKevins: false, app: "claude-code")
+        print("shown: \(shown.title) | \(shown.choices.map(\.label).joined(separator: " / ")) | cursor \(shown.cursor)")
+        // --pause: the time a person takes to read the card, for testing an answer given elsewhere meanwhile.
+        if CommandLine.arguments.contains("--pause") { try? await Task.sleep(for: .seconds(4)) }
+        if let n = Int(answer), let i = shown.choices.firstIndex(where: { $0.number == n }) ?? (n >= 1 && n <= shown.choices.count ? n - 1 : nil) {
+            return "\(await Answer.choose(agent, shown: shown, index: i))"
+        }
+        return "\(await Answer.reply(agent, shown: shown, text: answer))"
+    }
 
     private func value(after flag: String, in args: [String]) -> String? {
         guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
@@ -106,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .closed: size = geometry.closed(island.summary)
         case .peek: size = geometry.peek(island.summary)
         case .open:
-            size = CGSize(width: Geometry.openWidth, height: geometry.openHeight(island.agents))
+            size = CGSize(width: Geometry.openWidth, height: geometry.openHeight(island.agents, island.prompts))
         }
         let f = panel.frame
         return NSRect(x: f.midX - size.width / 2 - margin, y: f.maxY - size.height - margin,
@@ -151,7 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.ignoresMouseEvents = !inside
         switch island.mode {
         case .open:
-            if islandRect(margin: 12).contains(p) {
+            if islandRect(margin: 12).contains(p) || island.holding {
                 leaveClose?.cancel()
                 leaveClose = nil
             } else if leaveClose == nil {

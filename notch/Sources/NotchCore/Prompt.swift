@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import Foundation
+
+public struct Choice: Equatable, Sendable {
+    public init(number: Int?, label: String, detail: String?) {
+        self.number = number
+        self.label = label
+        self.detail = detail
+    }
+
+    /// The digit Claude Code takes for it; nil when its list isn't numbered.
+    public let number: Int?
+    public let label: String
+    public let detail: String?
+}
+
+/// The dialog on a blocked Claude Code pane, as read off its screen.
+public struct Prompt: Equatable, Sendable {
+    /// The tab line of a question ("Ask · Fruit", "Ask  Colour ✔   Size   Submit"); nil for a permission.
+    public let header: String?
+    /// What it asks, as shown above the choices.
+    public let title: String
+    public let choices: [Choice]
+    public let cursor: Int
+
+    public var numbered: Bool { choices.first?.number != nil }
+
+    /// The choice that opens a box to type into ("Type something else").
+    public var typeOwn: Int? {
+        choices.firstIndex { $0.label.lowercased().hasPrefix("type something") }
+    }
+
+    /// The keys that pick a choice. A numbered list takes its digit; an unnumbered one is walked with the arrows.
+    public func keys(for index: Int) -> [String]? {
+        guard choices.indices.contains(index) else { return nil }
+        if let n = choices[index].number { return n < 10 ? [String(n)] : nil }
+        let step = index - cursor
+        return Array(repeating: step > 0 ? "down" : "up", count: abs(step)) + ["enter"]
+    }
+
+    public static func parse(screen: String) -> Prompt? {
+        let lines = screen.components(separatedBy: "\n").map { $0.replacingOccurrences(of: "\u{00A0}", with: " ") }
+        guard let footer = lines.lastIndex(where: { $0.lowercased().contains("esc to cancel") }),
+              lines[(footer + 1)...].allSatisfy({ $0.trimmingCharacters(in: .whitespaces).isEmpty })
+        else { return nil }
+        let start = (lines[..<footer].lastIndex(where: isRule) ?? -1) + 1
+        let region = Array(lines[start..<footer])
+        return numberedPrompt(region) ?? plainPrompt(region)
+    }
+
+    private static func isRule(_ line: String) -> Bool {
+        let t = line.trimmingCharacters(in: .whitespaces)
+        return t.count > 8 && t.allSatisfy { $0 == "─" || $0 == "╌" || $0 == "━" }
+    }
+
+    private static func indent(_ line: String) -> Int { line.prefix { $0 == " " }.count }
+
+    private static func trimmed(_ s: Substring) -> String { s.trimmingCharacters(in: .whitespaces) }
+
+    /// "  ❯ 1. Red" or "    2. Green": (selected, number, label, column the number starts at).
+    private static func option(_ line: String) -> (Bool, Int, String, Int)? {
+        var rest = Substring(line)
+        let lead = indent(line)
+        rest = rest.dropFirst(lead)
+        var selected = false
+        if rest.hasPrefix("❯") {
+            selected = true
+            rest = rest.dropFirst().drop { $0 == " " }
+        }
+        let col = line.count - rest.count
+        let digits = rest.prefix { $0.isNumber }
+        guard !digits.isEmpty, digits.count <= 2, let n = Int(digits) else { return nil }
+        rest = rest.dropFirst(digits.count)
+        guard rest.hasPrefix(". ") else { return nil }
+        let label = trimmed(rest.dropFirst(2))
+        guard !label.isEmpty else { return nil }
+        return (selected, n, label, col)
+    }
+
+    private static func numberedPrompt(_ region: [String]) -> Prompt? {
+        var choices: [Choice] = []
+        var cursor: Int?
+        var firstRow: Int?
+        var col = 0
+        var detail: [String] = []
+
+        func close() {
+            guard let last = choices.last else { return }
+            choices[choices.count - 1] = Choice(number: last.number, label: last.label,
+                                                detail: detail.isEmpty ? nil : detail.joined(separator: " "))
+            detail = []
+        }
+
+        for (i, line) in region.enumerated() {
+            if let (selected, n, label, c) = option(line), n == choices.count + 1, choices.isEmpty || c == col {
+                close()
+                if choices.isEmpty { firstRow = i; col = c }
+                if selected {
+                    if cursor != nil { return nil }
+                    cursor = choices.count
+                }
+                choices.append(Choice(number: n, label: label, detail: nil))
+            } else if !choices.isEmpty {
+                let t = line.trimmingCharacters(in: .whitespaces)
+                if t.isEmpty { continue }
+                guard indent(line) > col else { return nil }
+                detail.append(t)
+            }
+        }
+        close()
+        guard choices.count >= 2, let cursor, let firstRow else { return nil }
+        if choices.contains(where: { isCheckbox($0.label) }) { return nil }
+        var above = region[..<firstRow].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        var header: String?
+        if let h = above.first, h.hasPrefix("Ask") || h.hasPrefix("←") {
+            header = h
+            above.removeFirst()
+        }
+        if header == nil, above.count > 1 { above = [above.last!] }
+        guard !above.isEmpty else { return nil }
+        return Prompt(header: header, title: above.joined(separator: "\n"), choices: choices, cursor: cursor)
+    }
+
+    private static func isCheckbox(_ label: String) -> Bool {
+        ["[ ]", "[✔]", "[x]", "[X]", "☐", "☑", "☒", "◯", "◉"].contains { label.hasPrefix($0) }
+    }
+
+    /// The folder-trust kind: "❯ No, exit" over "  Yes, I trust…", no numbers.
+    private static func plainPrompt(_ region: [String]) -> Prompt? {
+        var rows = region
+        while let last = rows.last, last.trimmingCharacters(in: .whitespaces).isEmpty { rows.removeLast() }
+        var block: [String] = []
+        while let last = rows.last, !last.trimmingCharacters(in: .whitespaces).isEmpty {
+            block.insert(last, at: 0)
+            rows.removeLast()
+        }
+        guard block.count >= 2 else { return nil }
+        var choices: [Choice] = []
+        var cursor: Int?
+        var col: Int?
+        for line in block {
+            var rest = Substring(line).drop { $0 == " " }
+            if rest.hasPrefix("❯") {
+                if cursor != nil { return nil }
+                cursor = choices.count
+                rest = rest.dropFirst().drop { $0 == " " }
+            }
+            let c = line.count - rest.count
+            if col == nil { col = c }
+            guard c == col, !rest.isEmpty else { return nil }
+            choices.append(Choice(number: nil, label: trimmed(rest), detail: nil))
+        }
+        guard let cursor else { return nil }
+        let title = rows.map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? ""
+        return Prompt(header: nil, title: title, choices: choices, cursor: cursor)
+    }
+}
+
+/// A pane's status as `hc get --json` gives it.
+public struct PaneStatus: Equatable, Sendable {
+    public let state: String
+    public let message: String
+    public let since: Double?
+
+    public init(state: String, message: String, since: Double?) {
+        self.state = state
+        self.message = message
+        self.since = since
+    }
+
+    public static func from(_ data: Data) -> PaneStatus? {
+        guard let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let status = top["status"] as? [String: Any], let state = status["state"] as? String
+        else { return nil }
+        return PaneStatus(state: state, message: status["msg"] as? String ?? "",
+                          since: (top["status_ms"] as? NSNumber)?.doubleValue)
+    }
+
+    /// The screen text out of `hc read --json`.
+    public static func screen(_ data: Data) -> String? {
+        (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["text"] as? String
+    }
+}
+
+/// Whether the pane still shows what the person answered, read fresh just before the keys go in.
+public enum Guard {
+    public enum Verdict: Equatable { case go, changed(String) }
+
+    public static func check(shown: Prompt, since: Double?, message: String,
+                             now: PaneStatus?, screen: String?) -> Verdict {
+        guard let now else { return .changed("hc didn't answer") }
+        guard now.state == "blocked" else { return .changed("it isn't waiting any more") }
+        guard now.since == since, now.message == message else { return .changed("it's asking something new") }
+        guard let screen, let fresh = Prompt.parse(screen: screen) else { return .changed("its question isn't on screen") }
+        guard fresh == shown else { return .changed("its question has moved on") }
+        return .go
+    }
+}

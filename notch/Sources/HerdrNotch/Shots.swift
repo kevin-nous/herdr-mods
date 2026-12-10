@@ -19,13 +19,16 @@ enum Shots {
         ]
         for screen in screens {
             for dark in [false, true] {
-                for state in ["closed", "peek", "open"] {
+                for state in ["closed", "peek", "open", "answering"] {
                     let island = Island(fixture: fixture)
                     island.start()
                     switch state {
                     case "peek":
                         if let a = island.agents.first(where: { $0.lane == .needsYou }) { island.peek(a.address) }
                     case "open": island.open()
+                    case "answering":
+                        island.open()
+                        island.show(.sending, for: "t12")
                     default: break
                     }
                     let scene = Scene(island: island, geometry: screen.geometry, dark: dark)

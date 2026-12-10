@@ -22,12 +22,21 @@ final class Island: ObservableObject {
     @Published private(set) var feedDown = false
     @Published private(set) var onTop: String?
     @Published private(set) var clock = Date()
+    /// The dialog on each waiting pane, read off its screen; missing until read, or when it couldn't be read.
+    @Published private(set) var prompts: [String: Prompt] = [:]
+    @Published private(set) var progress: [String: Progress] = [:]
+    /// Typing in a reply box: the island stays open when the pointer leaves.
+    @Published var typing = false
+
+    var holding: Bool { typing || progress.values.contains(.sending) }
 
     private var board = Board()
     private var feed: Feed?
     private var seenAsks: Set<String> = []
     private var seeded = false
     private var peekEnds: DispatchWorkItem?
+    private var readAt: [String: String] = [:]
+    private var reading: Set<String> = []
     private let fixture: [String]?
 
     init(fixture: [String]? = nil) {
@@ -61,6 +70,10 @@ final class Island: ObservableObject {
     }
 
     private func take(_ line: String) {
+        if fixture != nil, let screen = fixtureScreen(line) {
+            prompts[screen.0] = Prompt.parse(screen: screen.1)
+            return
+        }
         let changed = board.apply(line: line)
         if board.heardAt != nil { feedDown = false }
         if let ms = board.heardAt { heardAt = Date(timeIntervalSince1970: ms / 1000) }
@@ -86,9 +99,87 @@ final class Island: ObservableObject {
             seeded = true
             return
         }
-        if case .peek(let address) = mode, agent(address) == nil { setMode(.closed) }
-        if let first = fresh.first, mode != .open, !herdrInFront {
+        if case .peek(let address) = mode, agent(address)?.lane != .needsYou { setMode(.closed) }
+        for a in asks { readPrompt(a) }
+        prompts = prompts.filter { k, _ in asks.contains { $0.address == k } }
+        progress = progress.filter { k, _ in asks.contains { $0.address == k } }
+        // Auto mode shows a permission for under a second while it decides; only peek at one that stays.
+        if let first = fresh.first, fixture == nil {
+            let key = "\(first.address)@\(first.since ?? 0)"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.seenAsks.contains(key), self.mode != .open, !self.herdrInFront else { return }
+                    self.peek(first.address)
+                }
+            }
+        } else if let first = fresh.first, mode != .open, !herdrInFront {
             peek(first.address)
+        }
+    }
+
+    /// Reads a waiting pane's dialog once per ask, and again when asked to (`force`).
+    func readPrompt(_ a: Agent, force: Bool = false) {
+        guard fixture == nil else { return }
+        let key = "\(a.address)@\(a.since ?? 0)"
+        guard force || readAt[a.address] != key, !reading.contains(a.address) else { return }
+        reading.insert(a.address)
+        readAt[a.address] = key
+        Task {
+            let p = await Answer.prompt(a.address)
+            reading.remove(a.address)
+            guard agent(a.address)?.lane == .needsYou else { return }
+            prompts[a.address] = p
+        }
+    }
+
+    /// A preview file can carry a waiting pane's screen: {"notch_screen": {"address": …, "text": …}}.
+    private func fixtureScreen(_ line: String) -> (String, String)? {
+        guard line.contains("\"notch_screen\""),
+              let top = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+              let s = top["notch_screen"] as? [String: Any],
+              let address = s["address"] as? String, let text = s["text"] as? String
+        else { return nil }
+        return (address, text)
+    }
+
+    /// For screenshots of the answering states.
+    func show(_ p: Progress, for address: String) { progress[address] = p }
+
+    func choose(_ a: Agent, _ index: Int) {
+        guard let shown = prompts[a.address], progress[a.address] != .sending else { return }
+        progress[a.address] = .sending
+        Task {
+            finish(a, await Answer.choose(a, shown: shown, index: index))
+        }
+    }
+
+    func reply(_ a: Agent, _ text: String) {
+        guard let shown = prompts[a.address], progress[a.address] != .sending else { return }
+        progress[a.address] = .sending
+        Task {
+            finish(a, await Answer.reply(a, shown: shown, text: text))
+        }
+    }
+
+    private func finish(_ a: Agent, _ outcome: Outcome) {
+        log("answer \(a.address): \(outcome)")
+        switch outcome {
+        case .sent: progress[a.address] = .sent
+        case .changed(let why):
+            progress[a.address] = .note("Not sent: \(why). Here's what it shows now.")
+            if let now = agent(a.address), now.lane == .needsYou { readPrompt(now, force: true) }
+        case .failed(let why): progress[a.address] = .note("Not sure it went in: \(why).")
+        }
+    }
+
+    /// While open, re-read every waiting pane now and then: a question can move on without its status changing.
+    private func refreshWhileOpen() {
+        guard fixture == nil else { return }
+        Task {
+            while mode == .open {
+                for a in agents where a.lane == .needsYou && progress[a.address] != .sending { readPrompt(a, force: true) }
+                try? await Task.sleep(for: .seconds(3))
+            }
         }
     }
 
@@ -121,8 +212,12 @@ final class Island: ObservableObject {
     func open() {
         if case .peek(let address) = mode { onTop = address } else { onTop = nil }
         setMode(.open)
+        refreshWhileOpen()
     }
-    func close() { setMode(.closed) }
+    func close() {
+        typing = false
+        setMode(.closed)
+    }
 
     private func setMode(_ m: Mode) {
         guard m != mode else { return }
@@ -141,6 +236,12 @@ final class Island: ObservableObject {
         guard let heardAt, !feedDown else { return true }
         return clock.timeIntervalSince(heardAt) > 45 && Date().timeIntervalSince(heardAt) > 45
     }
+}
+
+enum Progress: Equatable {
+    case sending
+    case sent
+    case note(String)
 }
 
 func log(_ line: String) {
