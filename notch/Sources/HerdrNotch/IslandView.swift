@@ -47,6 +47,7 @@ struct Geometry: Equatable {
 }
 
 struct IslandView: View {
+    @Environment(\.palette) private var p
     @ObservedObject var island: Island
     let geometry: Geometry
     let onOpen: (String) -> Void
@@ -55,14 +56,14 @@ struct IslandView: View {
         let size = islandSize
         ZStack(alignment: .top) {
             IslandShape(radius: island.mode == .open ? IslandShape.surfaceRadius(height: size.height) : 8)
-                .fill(Color.black)
+                .fill(p.fill)
             content
                 .frame(width: size.width, height: size.height, alignment: .top)
                 .clipShape(IslandShape(radius: island.mode == .open ? IslandShape.surfaceRadius(height: size.height) : 8))
         }
         .frame(width: size.width, height: size.height)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .environment(\.colorScheme, .dark)
+        .environment(\.colorScheme, p.dark ? .dark : .light)
     }
 
     var islandSize: CGSize {
@@ -97,6 +98,7 @@ struct IslandView: View {
 }
 
 struct ClosedRow: View {
+    @Environment(\.palette) private var p
     let summary: Summary
     let notch: CGSize
 
@@ -107,23 +109,23 @@ struct ClosedRow: View {
                 if summary.needsYou > 0 {
                     NeedsYouMark(size: 15)
                 } else if summary.working > 0 {
-                    WorkingRing(tint: Tint.claude, lineWidth: 2).frame(width: 12, height: 12)
+                    WorkingRing(tint: p.working, lineWidth: 2).frame(width: 12, height: 12)
                 } else {
-                    Circle().stroke(Tint.idle, lineWidth: 1.5).frame(width: 9, height: 9)
+                    Circle().stroke(p.idle, lineWidth: 1.5).frame(width: 9, height: 9)
                 }
             }
             .frame(width: wing)
             Color.clear.frame(width: notch.width)
             HStack(spacing: 8) {
                 if summary.needsYou > 0 {
-                    Text("\(summary.needsYou)").foregroundStyle(Tint.waiting)
+                    Text("\(summary.needsYou)").foregroundStyle(p.waiting)
                 }
                 if summary.working > 0 {
                     HStack(spacing: 3) {
                         if summary.needsYou > 0 {
-                            WorkingRing(tint: Tint.claude, lineWidth: 1.5).frame(width: 8, height: 8)
+                            WorkingRing(tint: p.working, lineWidth: 1.5).frame(width: 8, height: 8)
                         }
-                        Text("\(summary.working)").foregroundStyle(summary.needsYou > 0 ? Tint.claude : .white.opacity(0.8))
+                        Text("\(summary.working)").foregroundStyle(summary.needsYou > 0 ? p.working : p.ink(0.8))
                     }
                 }
             }
@@ -138,18 +140,20 @@ struct ClosedRow: View {
 }
 
 struct NeedsYouMark: View {
+    @Environment(\.palette) private var p
     var size: CGFloat = 14
 
     var body: some View {
         Text("!")
             .font(.system(size: size * 0.75, weight: .heavy))
-            .foregroundStyle(Tint.waiting)
+            .foregroundStyle(p.waiting)
             .frame(width: size, height: size)
-            .background(Tint.waiting.opacity(0.18), in: RoundedRectangle(cornerRadius: size * 0.28))
+            .background(p.waiting.opacity(0.18), in: RoundedRectangle(cornerRadius: size * 0.28))
     }
 }
 
 struct PeekLine: View {
+    @Environment(\.palette) private var p
     let agent: Agent
 
     var body: some View {
@@ -158,18 +162,18 @@ struct PeekLine: View {
             HStack(spacing: 8) {
                 Text(agent.name)
                     .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(p.ink)
                     .lineLimit(1)
-                if let m = agent.machine { Tag(text: m, color: .white.opacity(0.75), size: 10) }
+                if let m = agent.machine { Tag(text: m, color: p.ink(0.75), size: 10) }
                 Text(ask.short)
                     .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(Tint.waiting)
+                    .foregroundStyle(p.waiting)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
             Text(ask.body)
                 .font(.system(size: 12, design: ask.tool != nil ? .monospaced : .default))
-                .foregroundStyle(.white.opacity(0.85))
+                .foregroundStyle(p.ink(0.85))
                 .lineLimit(2)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -221,6 +225,7 @@ enum Rows {
 }
 
 struct OpenList: View {
+    @Environment(\.palette) private var p
     @ObservedObject var island: Island
     let notch: CGSize
     let onOpen: (String) -> Void
@@ -232,16 +237,16 @@ struct OpenList: View {
             HStack(spacing: 0) {
                 Text(headline)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(p.ink(0.85))
                     .lineLimit(1)
                     .frame(width: side, alignment: .leading)
                 Color.clear.frame(width: notch.width)
                 HStack(spacing: 8) {
                     ForEach(island.lostMachines, id: \.self) { m in
-                        Text("\(m) offline").font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+                        Text("\(m) offline").font(.system(size: 11)).foregroundStyle(p.ink(0.45))
                     }
                     if island.feedQuiet {
-                        Text(quietText).font(.system(size: 11)).foregroundStyle(Tint.waiting.opacity(0.8))
+                        Text(quietText).font(.system(size: 11)).foregroundStyle(p.waiting.opacity(0.8))
                     }
                 }
                 .lineLimit(1)
@@ -267,16 +272,16 @@ struct OpenList: View {
             ForEach(island.recentNotices) { n in
                 Text("\(n.at.formatted(date: .omitted, time: .shortened))  \(n.text)")
                     .font(.system(size: 11.5))
-                    .foregroundStyle(Tint.waiting)
+                    .foregroundStyle(p.waiting)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                     .padding(.horizontal, 10)
-                    .background(Tint.waiting.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    .background(p.waiting.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             }
             if island.agents.isEmpty {
                 Text("No agents running.")
                     .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(p.ink(0.5))
                     .frame(maxWidth: .infinity, minHeight: 50)
             }
             ForEach(Lane.allCases, id: \.self) { lane in
@@ -286,7 +291,7 @@ struct OpenList: View {
                     Text(lane.title.uppercased())
                         .font(.system(size: 10, weight: .semibold))
                         .tracking(0.6)
-                        .foregroundStyle(.white.opacity(0.4))
+                        .foregroundStyle(p.ink(0.4))
                         .padding(.leading, 6)
                         .frame(height: 18, alignment: .bottom)
                     ForEach(rows) { a in
@@ -313,6 +318,7 @@ struct OpenList: View {
 }
 
 struct AgentRow: View {
+    @Environment(\.palette) private var p
     let agent: Agent
     let now: Date
     @ObservedObject var island: Island
@@ -320,7 +326,7 @@ struct AgentRow: View {
     @State private var hovered = false
 
     var body: some View {
-        let tint = Tint.lane(agent)
+        let tint = p.lane(agent)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Badge(agent: agent)
@@ -328,15 +334,15 @@ struct AgentRow: View {
                     HStack(spacing: 6) {
                         Text(agent.name)
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(p.ink)
                             .lineLimit(1)
-                        if let m = agent.machine { Tag(text: m, color: .white.opacity(0.75), size: 10) }
+                        if let m = agent.machine { Tag(text: m, color: p.ink(0.75), size: 10) }
                     }
                     HStack(spacing: 6) {
                         if let place = agent.place, !place.isEmpty { Tag(text: place, size: 10) }
                         Text(Rows.line(agent))
                             .font(.system(size: 11))
-                            .foregroundStyle(agent.lane == .needsYou ? tint : .white.opacity(0.5))
+                            .foregroundStyle(agent.lane == .needsYou ? tint : p.ink(0.5))
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
@@ -344,17 +350,17 @@ struct AgentRow: View {
                 Spacer(minLength: 6)
                 Text(age(since: agent.since, now: now.timeIntervalSince1970 * 1000))
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(agent.lane == .idle ? .white.opacity(0.4) : tint)
+                    .foregroundStyle(agent.lane == .idle ? p.ink(0.4) : tint)
                 if agent.lane == .needsYou {
                     Button { onOpen(agent.address) } label: {
                         Label("Open", systemImage: "arrow.up.forward.app")
                             .font(.system(size: 11.5, weight: .semibold))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
-                            .background(.white.opacity(hovered ? 0.14 : 0.08), in: Capsule())
+                            .background(p.ink(hovered ? 0.14 : 0.08), in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(p.ink(0.75))
                 } else if agent.lane == .yourTurn {
                     Button { onOpen(agent.address) } label: {
                         Image(systemName: "chevron.right")
@@ -363,12 +369,12 @@ struct AgentRow: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(.white.opacity(hovered ? 0.6 : 0.25))
+                    .foregroundStyle(p.ink(hovered ? 0.6 : 0.25))
                     .help("Open in Herdr")
                 } else {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(hovered ? 0.6 : 0.25))
+                        .foregroundStyle(p.ink(hovered ? 0.6 : 0.25))
                 }
             }
             .frame(height: Rows.rowHeight - 12)
@@ -381,10 +387,10 @@ struct AgentRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(.white.opacity(hovered ? 0.09 : 0.055), in: RoundedRectangle(cornerRadius: 12))
+        .background(p.ink(hovered ? 0.09 : 0.055), in: RoundedRectangle(cornerRadius: 12))
         .overlay {
             if agent.lane == .needsYou {
-                RoundedRectangle(cornerRadius: 12).stroke(Tint.waiting.opacity(0.55), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 12).stroke(p.waiting.opacity(0.55), lineWidth: 1)
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: 12))
@@ -401,11 +407,12 @@ struct AgentRow: View {
 }
 
 struct Badge: View {
+    @Environment(\.palette) private var p
     let agent: Agent
     var size: CGFloat = 26
 
     var body: some View {
-        let tint = Tint.lane(agent)
+        let tint = p.lane(agent)
         ZStack {
             Circle().fill(tint.opacity(0.16))
             switch agent.lane {
@@ -437,34 +444,35 @@ extension EnvironmentValues {
 }
 
 struct AskBox: View {
+    @Environment(\.palette) private var p
     let ask: Ask
     var header: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let header {
-                Text(header).font(.system(size: 11, weight: .semibold)).foregroundStyle(Tint.waiting)
+                Text(header).font(.system(size: 11, weight: .semibold)).foregroundStyle(p.waiting)
             }
             if let tool = ask.tool {
                 HStack(spacing: 6) {
-                    Circle().fill(Tint.waiting).frame(width: 6, height: 6)
-                    Text(tool).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Tint.waiting)
+                    Circle().fill(p.waiting).frame(width: 6, height: 6)
+                    Text(tool).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(p.waiting)
                 }
             }
             Text(ask.body.isEmpty ? "It didn't say what it wants: open it to see." : ask.body)
                 .font(.system(size: 11.5, design: ask.tool != nil ? .monospaced : .default))
-                .foregroundStyle(.white.opacity(0.88))
+                .foregroundStyle(p.ink(0.88))
                 .lineLimit(8)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
-                .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                .padding(.vertical, 2)
         }
         .padding(.bottom, 4)
     }
 }
 
 struct AskCard: View {
+    @Environment(\.palette) private var p
     let agent: Agent
     @ObservedObject var island: Island
     @State private var text = ""
@@ -496,7 +504,7 @@ struct AskCard: View {
                     HStack(spacing: 6) {
                         Group {
                             if forShot {
-                                Text(hint).foregroundStyle(.white.opacity(0.35)).frame(maxWidth: .infinity, alignment: .leading)
+                                Text(hint).foregroundStyle(p.ink(0.35)).frame(maxWidth: .infinity, alignment: .leading)
                             } else {
                                 TextField(hint, text: $text, axis: .vertical)
                                     .textFieldStyle(.plain)
@@ -508,25 +516,25 @@ struct AskCard: View {
                             .font(.system(size: 12))
                             .padding(.horizontal, 9)
                             .padding(.vertical, 6)
-                            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(focused ? 0.3 : 0.1), lineWidth: 1))
+                            .background(p.ink(0.07), in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.ink(focused ? 0.3 : 0.1), lineWidth: 1))
                         Button(action: send) {
                             Image(systemName: "arrow.up.circle.fill").font(.system(size: 20))
                         }
                         .buttonStyle(.plain)
-                        .foregroundStyle(text.isEmpty || busy ? .white.opacity(0.25) : Tint.waiting)
+                        .foregroundStyle(text.isEmpty || busy ? p.ink(0.25) : p.waiting)
                         .disabled(text.isEmpty || busy)
                         .help("Send")
                     }
                     .onChange(of: focused) { _, f in island.typing = f }
                     .disabled(busy)
-                    .opacity(busy ? 0.5 : 1)
+                    .opacity(busy ? p.busy : 1)
                 }
             } else {
                 Text(agent.kind == "auth" ? "It needs a sign-in: open it to do that."
                      : prompt?.isPlan == true ? "A plan to approve: open it to read it all." : "Open it to answer this one.")
                     .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(p.ink(0.5))
             }
             ProgressLine(progress: progress)
         }
@@ -542,6 +550,7 @@ struct AskCard: View {
 }
 
 struct ChoiceButton: View {
+    @Environment(\.palette) private var p
     let choice: Choice
     let first: Bool
     let busy: Bool
@@ -554,17 +563,17 @@ struct ChoiceButton: View {
                 if let n = choice.number {
                     Text("\(n)")
                         .font(.system(size: 10.5, weight: .bold).monospacedDigit())
-                        .foregroundStyle(first ? .black.opacity(0.75) : Tint.waiting)
+                        .foregroundStyle(first ? p.onWaiting : p.waiting)
                         .frame(width: 16, height: 16)
-                        .background(first ? Tint.waiting : Tint.waiting.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
+                        .background(first ? p.waiting : p.waiting.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(choice.label)
                         .font(.system(size: 12, weight: first ? .semibold : .medium))
-                        .foregroundStyle(.white.opacity(0.92))
+                        .foregroundStyle(p.ink(0.92))
                         .lineLimit(2)
                     if let d = choice.detail, d != choice.label {
-                        Text(d).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                        Text(d).font(.system(size: 10.5)).foregroundStyle(p.ink(0.45)).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
@@ -572,17 +581,18 @@ struct ChoiceButton: View {
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white.opacity(hovered && !busy ? 0.12 : 0.05), in: RoundedRectangle(cornerRadius: 8))
+            .background(p.ink(hovered && !busy ? 0.12 : 0.05), in: RoundedRectangle(cornerRadius: 8))
             .contentShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
         .disabled(busy)
-        .opacity(busy ? 0.5 : 1)
+        .opacity(busy ? p.busy : 1)
         .onHover { hovered = $0 }
     }
 }
 
 struct ProgressLine: View {
+    @Environment(\.palette) private var p
     let progress: Progress?
     var done = "Answered"
     @Environment(\.forShot) private var forShot
@@ -592,17 +602,17 @@ struct ProgressLine: View {
             switch progress {
             case .sending:
                 if forShot {
-                    WorkingRing(tint: .white.opacity(0.6), lineWidth: 1.5).frame(width: 10, height: 10)
+                    WorkingRing(tint: p.ink(0.6), lineWidth: 1.5).frame(width: 10, height: 10)
                 } else {
                     ProgressView().controlSize(.mini)
                 }
-                Text("Sending…").foregroundStyle(.white.opacity(0.6))
+                Text("Sending…").foregroundStyle(p.ink(0.6))
             case .sent:
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Tint.finished)
-                Text(done).foregroundStyle(Tint.finished)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(p.finished)
+                Text(done).foregroundStyle(p.finished)
             case .note(let n):
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tint.waiting)
-                Text(n).foregroundStyle(Tint.waiting.opacity(0.9)).lineLimit(2)
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(p.waiting)
+                Text(n).foregroundStyle(p.waiting.opacity(0.9)).lineLimit(2)
             case nil:
                 EmptyView()
             }
@@ -613,6 +623,7 @@ struct ProgressLine: View {
 }
 
 struct MessageBox: View {
+    @Environment(\.palette) private var p
     let agent: Agent
     @ObservedObject var island: Island
     @State private var text = ""
@@ -630,13 +641,13 @@ struct MessageBox: View {
                     .onSubmit(send)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 6)
-                    .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(focused ? 0.3 : 0.1), lineWidth: 1))
+                    .background(p.ink(0.07), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.ink(focused ? 0.3 : 0.1), lineWidth: 1))
                 Button(action: send) {
                     Image(systemName: "arrow.up.circle.fill").font(.system(size: 20))
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(text.isEmpty || busy ? .white.opacity(0.25) : Tint.finished)
+                .foregroundStyle(text.isEmpty || busy ? p.ink(0.25) : p.finished)
                 .disabled(text.isEmpty || busy)
                 .help("Send")
             }

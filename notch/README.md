@@ -1,11 +1,13 @@
 # Herdr Notch
 
 ![Closed, and peeking at a new ask](../shots/notch-closed-light.png)
-![Open: every agent, the ones asking for you first](../shots/notch-open-dark.png)
-![Answering from the island](../shots/notch-answering-dark.png)
+![Open: every agent, the ones asking for you first](../shots/notch-open-light.png)
+![Answering from the island](../shots/notch-answering-light.png)
 
 A small Mac app that shows your Herdr agents at the top of the screen while you're in another app: on the notch of a
-MacBook's own screen, or as the same black island under the top edge of a screen without one.
+MacBook's own screen, or as the same island under the top edge of a screen without one. It wears Herdr's own
+theme, read from Herdr's settings, so it changes when you change Herdr's look; over a real notch the closed
+island stays black to hide the camera.
 
 - **Closed**, it shows a ! and how many agents are asking for you, or a turning ring and how many are working.
 - **A new ask** widens it for a few seconds with the pane's name and what it asks. No sound, and it never takes the
